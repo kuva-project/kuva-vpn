@@ -58,7 +58,11 @@ interface ProfileDao {
     @Update
     suspend fun update(profile: ProfileEntity)
 
-    @Query("UPDATE profiles SET isSelected = (id = :id)")
+    // patch 330: (id = NULL) evaluates to NULL, not false — the old query
+    // tried to write NULL into the NOT NULL isSelected column and crashed
+    // whenever a subscription owning the selected config was deleted
+    // (select(null)). CASE maps null to a clean 0.
+    @Query("UPDATE profiles SET isSelected = CASE WHEN :id IS NULL THEN 0 ELSE (id = :id) END")
     suspend fun selectById(id: Long?)
 
     @Query("DELETE FROM profiles WHERE id = :id AND scope = :scope")
@@ -108,10 +112,10 @@ interface ProfileDao {
 @Dao
 interface SubscriptionDao {
     // pinned subscriptions first (v3), then alphabetical
-    @Query("SELECT * FROM subscriptions ORDER BY pinned DESC, name COLLATE NOCASE")
+    @Query("SELECT * FROM subscriptions ORDER BY pinned DESC, id ASC")
     fun observeAll(): Flow<List<SubscriptionEntity>>
 
-    @Query("SELECT * FROM subscriptions ORDER BY pinned DESC, name COLLATE NOCASE")
+    @Query("SELECT * FROM subscriptions ORDER BY pinned DESC, id ASC")
     suspend fun getAll(): List<SubscriptionEntity>
 
     @Query("SELECT * FROM subscriptions WHERE id = :id")

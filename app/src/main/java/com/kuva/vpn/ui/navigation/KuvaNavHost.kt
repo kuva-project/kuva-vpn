@@ -84,7 +84,11 @@ fun KuvaNavHost(sharedLink: String? = null) {
     // move the layout — the jump becomes structurally impossible.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val statusBarTop = WindowInsets.statusBars.getTop(density)
-    val maxStatusBarTop = androidx.compose.runtime.remember {
+    // patch 339: rememberSaveable — the per-app-language switch RECREATES the
+    // activity, and plain remember threw the latch away on every recreation,
+    // so the transient-zero inset jumped the layout up again (257 regression).
+    // Saved-instance state survives recreation; the latch now persists.
+    val maxStatusBarTop = androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableIntStateOf(statusBarTop)
     }
     if (statusBarTop > maxStatusBarTop.intValue) {

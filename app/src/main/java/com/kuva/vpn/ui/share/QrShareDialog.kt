@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -126,9 +127,10 @@ fun QrShareDialog(
                             Icons.Default.ContentCopy,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
+                            tint = com.kuva.vpn.ui.theme.Gold,
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Copy")
+                        Text("Copy", color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = {
                         val send = Intent(Intent.ACTION_SEND).apply {
@@ -143,9 +145,10 @@ fun QrShareDialog(
                             Icons.Default.Share,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
+                            tint = com.kuva.vpn.ui.theme.Gold,
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Share")
+                        Text("Share", color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold)
                     }
                     // Export JSON: write the REAL runtime Xray config (identical
                     // to what the core runs with the current settings) to
@@ -178,9 +181,10 @@ fun QrShareDialog(
                                 Icons.Default.Share,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
+                            tint = com.kuva.vpn.ui.theme.Gold,
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Export JSON")
+                            Text("Export JSON", color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

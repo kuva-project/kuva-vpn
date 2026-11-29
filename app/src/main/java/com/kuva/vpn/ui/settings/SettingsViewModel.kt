@@ -54,6 +54,14 @@ class SettingsViewModel @Inject constructor(
         androidx.appcompat.app.AppCompatDelegate.setApplicationLocales(locales)
     }
     fun setRoutingMode(mode: RoutingMode) = viewModelScope.launch { repo.setRoutingMode(mode) }
+
+    // patch 340: brand theme card — "default" for now, more palettes later
+    // patch 342: flip the global brand state FIRST — the whole UI
+    // recomposes in the same frame (no pause), then persist to DataStore.
+    fun setBrandTheme(id: String) {
+        com.kuva.vpn.ui.theme.KuvaBrand.id = id
+        viewModelScope.launch { repo.setBrandTheme(id) }
+    }
     fun setBypassLan(b: Boolean) = viewModelScope.launch { repo.setBypassLan(b) }
     fun setBypassIran(b: Boolean) = viewModelScope.launch { repo.setBypassIran(b) }
     fun setDnsProvider(p: String) = viewModelScope.launch { repo.setDnsProvider(p) }

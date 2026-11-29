@@ -22,6 +22,8 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 data class AppSettings(
     val themeMode: String = "system",
+    // patch 340: brand theme id ("default" = gold/green; future ids map to Theme.kt palettes)
+    val brandTheme: String = "default",
     val language: String = "system",
     val routingMode: RoutingMode = RoutingMode.BYPASS_SELECTED,
     val selectedApps: Set<String> = emptySet(),
@@ -96,6 +98,7 @@ class SettingsRepository @Inject constructor(
 ) {
     private object Keys {
         val theme = stringPreferencesKey("theme")
+        val brandTheme = stringPreferencesKey("brand_theme")
         val language = stringPreferencesKey("language")
         val routingMode = stringPreferencesKey("routing_mode")
         val bypassIran = booleanPreferencesKey("bypass_iran")
@@ -148,6 +151,7 @@ class SettingsRepository @Inject constructor(
     ) { p, engine, psi, psiCc ->
         AppSettings(
             themeMode = p[Keys.theme] ?: "system",
+            brandTheme = p[Keys.brandTheme] ?: "default",
             language = p[Keys.language] ?: "system",
             routingMode = p[Keys.routingMode]?.let { runCatching { RoutingMode.valueOf(it) }.getOrNull() }
                 ?: RoutingMode.BYPASS_SELECTED,
@@ -188,6 +192,9 @@ class SettingsRepository @Inject constructor(
     val current: AppSettings get() = runBlocking { settings.first() }
 
     suspend fun setTheme(mode: String) = context.dataStore.edit { it[Keys.theme] = mode }
+
+    // patch 340: brand theme selector (Settings → Theme card)
+    suspend fun setBrandTheme(id: String) = context.dataStore.edit { it[Keys.brandTheme] = id }
     suspend fun setLanguage(lang: String) = context.dataStore.edit { it[Keys.language] = lang }
     suspend fun setRoutingMode(mode: RoutingMode) = context.dataStore.edit { it[Keys.routingMode] = mode.name }
     suspend fun setSelectedApps(apps: Set<String>) = context.dataStore.edit { it[Keys.selectedApps] = apps }

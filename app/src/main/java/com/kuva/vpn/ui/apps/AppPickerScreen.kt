@@ -2,19 +2,75 @@ package com.kuva.vpn.ui.apps
 
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kuva.vpn.R
+
+// ---- patch 304: metal chip spec, identical to the MyConfigs metal buttons ----
+private val SelBodyBrush: Brush get() = Brush.linearGradient(
+    0f to com.kuva.vpn.ui.theme.ForestGreenSoft,
+    0.55f to com.kuva.vpn.ui.theme.ForestGreen,
+    1f to com.kuva.vpn.ui.theme.ForestGreenDeep,
+    start = androidx.compose.ui.geometry.Offset(300f, 0f),
+    end = androidx.compose.ui.geometry.Offset(0f, 300f),
+)
+
+private val BtnGlassBrush = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.12f),
+    0.35f to Color.White.copy(alpha = 0.04f),
+    0.6f to Color.Transparent,
+)
+
+@Composable
+private fun shimmerGoldBorder(): Brush {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "goldOrbit")
+    val angle by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                3000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+        ),
+        label = "goldAngle",
+    )
+    val dim = com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f)
+    val head = com.kuva.vpn.ui.theme.GoldLight
+    val core = com.kuva.vpn.ui.theme.ShimmerCore
+    val a = angle / 360f
+    val base = listOf(
+        0.00f to dim, 0.89f to dim,
+        0.92f to head.copy(alpha = 0.9f),
+        0.94f to core,
+        0.96f to head.copy(alpha = 0.9f),
+        0.99f to dim, 1.00f to dim,
+    )
+    val stops = base.map { (s, c) -> ((s + a) % 1f) to c }.sortedBy { it.first }
+    return Brush.sweepGradient(colorStops = stops.toTypedArray())
+}
 
 /**
  * Installed-app picker for split tunneling. Multi-select with search,
@@ -48,11 +104,44 @@ fun AppPickerScreen(
         title = { Text(stringResource(R.string.select_apps)) },
         text = {
             Column {
+                // patch 306: EXACT clone of the MyConfigs clipboard button (Button, not chip)
+                val goldTxt = TextStyle(brush = Brush.linearGradient(
+                    listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssistChip(onClick = { checked = apps.map { it.packageName }.toSet() },
-                        label = { Text(stringResource(R.string.select_all)) })
-                    AssistChip(onClick = { checked = emptySet() },
-                        label = { Text(stringResource(R.string.clear_selection)) })
+                    // patch 312: NO Material Button at all — a hand-drawn frame,
+                    // so the 36dp height is absolute (border + green body + glass
+                    // all end exactly at 36dp, nothing can inflate it)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .requiredHeight(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SelBodyBrush)
+                            .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                            .background(BtnGlassBrush)
+                            .clickable { checked = apps.map { it.packageName }.toSet() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.select_all), style = goldTxt,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    // patch 312: NO Material Button at all — a hand-drawn frame,
+                    // so the 36dp height is absolute (border + green body + glass
+                    // all end exactly at 36dp, nothing can inflate it)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .requiredHeight(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SelBodyBrush)
+                            .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                            .background(BtnGlassBrush)
+                            .clickable { checked = emptySet() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(stringResource(R.string.clear_selection), style = goldTxt,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
                 }
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },
@@ -88,24 +177,46 @@ fun AppPickerScreen(
                                 Text(pkg, style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             }
-                            Checkbox(
-                                checked = pkg in checked,
-                                onCheckedChange = { on ->
-                                    // reassign (never mutate): Compose only
-                                    // recomposes on a state VALUE change
-                                    checked = if (on) checked + pkg else checked - pkg
-                                },
-                            )
+                            // patch 317: selected = green-gradient box + gold check
+                            val isOn = pkg in checked
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (isOn) SelBodyBrush else SolidColor(Color.Transparent))
+                                    .border(
+                                        1.5.dp,
+                                        if (isOn) SolidColor(com.kuva.vpn.ui.theme.Gold)
+                                        else SolidColor(Color.White.copy(alpha = 0.35f)),
+                                        RoundedCornerShape(7.dp),
+                                    )
+                                    .clickable {
+                                        checked = if (isOn) checked - pkg else checked + pkg
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (isOn) {
+                                    Icon(
+                                        Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = com.kuva.vpn.ui.theme.Gold,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(checked.toSet()) }) { Text(stringResource(R.string.save)) }
+            // patch 301: gold actions
+            TextButton(onClick = { onConfirm(checked.toSet()) }) {
+                Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
         },
     )
 }

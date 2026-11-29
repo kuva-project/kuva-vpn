@@ -69,11 +69,11 @@
     <string name="nav_free">کانفیگ رایگان</string>
     <string name="nav_mine">کانفیگ‌های من</string>
     <string name="nav_settings">تنظیمات</string>
-    <string name="search_free">جستجوی کانفیگ</string>
+    <string name="search_free">جستجو</string>
     <string name="sources_btn">منبع</string>
     <string name="tab_search">جستجو</string>
     <string name="tab_vault">مخزن</string>
-    <string name="transfer_alive">انتقال سالم‌ها به مخزن</string>
+    <string name="transfer_alive">انتقال به مخزن</string>
     <string name="stop_ping">توقف پینگ</string>
     <string name="vault_empty">مخزن خالی است — در صفحه‌ی جستجو کانفیگ پیدا کن و سالم‌ها را اینجا منتقل کن.</string>
     <string name="sources_title">منابع کانفیگ</string>
@@ -143,6 +143,10 @@
     <string name="no_personal">هنوز کانفیگ شخصی ندارید</string>
     <string name="section_sub_configs">کانفیگ‌های اشتراک</string>
     <string name="section_manual_configs">کانفیگ‌های دستی</string>
+    <string name="wf_step1">۱. برای پیدا کردن کانفیگ «جستجو» را بزنید.</string>
+    <string name="wf_step2">۲. پینگ کانفیگ‌ها را بررسی کنید.</string>
+    <string name="wf_step3">۳. کانفیگ‌های سالم را به مخزن انتقال دهید.</string>
+    <string name="wf_step4">۴. برای اتصال به تب مخزن بروید و یک کانفیگ را با یک لمس انتخاب و یا با دوبار لمس متصل کنید.</string>
     <string name="no_free">هنوز کانفیگ رایگانی نیست — «جستجوی رایگان» را بزنید</string>
     <string name="my_configs_protected">کانفیگ‌های شخصی از عملیات مخزن رایگان ایزوله هستند</string>
     <string name="export">خروجی</string>
@@ -224,8 +228,8 @@
     <string name="share_swift_log">اشتراک‌گذاری لاگ Swift</string>
     <string name="view_swift_log">مشاهده لاگ Swift</string>
     <string name="view_logs">مشاهده لاگ‌ها</string>
-    <string name="log_pick_xray">ایکس‌ری</string>
-    <string name="log_pick_swift">سوئیفت</string>
+    <string name="log_pick_xray">لاگ ایکس‌ری</string>
+    <string name="log_pick_swift">لاگ سوئیفت</string>
     <string name="swift_log_refresh">تازه‌سازی</string>
     <string name="log_copy">کپی</string>
     <string name="swift_log_share">اشتراک‌گذاری</string>
@@ -258,6 +262,11 @@
     <string name="no_swift_log">هنوز لاگی از Swift نیست — اول در حالت Swift وصل شو</string>
     <string name="kill_switch_desc">اگر تونل قطع شود همه ترافیک مسدود می‌شود (اندروید ۱۰ به بالا)</string>
     <string name="ipv6">پشتیبانی IPv6</string>
+    <string name="brand_theme">تم</string>
+    <string name="brand_theme_default">پیش‌فرض</string>
+    <string name="brand_theme_default_desc">پالت طلایی و سبز برند (فعلی)</string>
+    <string name="brand_theme_blue_silver">آبی / نقره‌ای</string>
+    <string name="brand_theme_blue_silver_desc">نقره‌ای براق و شارپ روی آبی فولادی تیره</string>
     <string name="split_tunneling">تقسیم تونل</string>
     <string name="stats_enabled">آمار ترافیک</string>
     <string name="clear_cache">پاک کردن حافظه نهان</string>
@@ -267,6 +276,7 @@
     <string name="about">درباره KUVA VPN</string>
     <string name="update_banner_title">آپدیت در دسترس است</string>
     <string name="update_banner_body">برای به‌روزرسانی اینجا را لمس کنید</string>
+    <string name="update_banner_downloading">در حال دانلود به‌روزرسانی… %1$d%%</string>
     <string name="privacy">سیاست حفظ حریم خصوصی</string>
     <string name="licenses">مجوزهای متن‌باز</string>
     <string name="version">نسخه</string>

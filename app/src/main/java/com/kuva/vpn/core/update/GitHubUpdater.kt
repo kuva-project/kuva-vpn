@@ -6,6 +6,7 @@ import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -57,6 +58,92 @@ class GitHubUpdater @Inject constructor() {
                 )
             }
         }
+
+        /** Opens the GitHub releases page in the browser — the direct APK
+         *  download target for users who installed outside Play. */
+        fun openGitHubReleases(ctx: android.content.Context) {
+            ctx.startActivity(
+                android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse(RELEASES_PAGE),
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+
+        /** Dashboard banner action (patch 286): route by install source.
+         *  Installed/updated from Play (initiating package com.android.
+         *  vending) -> Play Store page; anything else (GitHub APK, adb,
+         *  unknown) -> GitHub releases page so the user can actually get
+         *  the update. */
+        fun openUpdateTarget(ctx: android.content.Context) {
+            val fromPlay = runCatching {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    ctx.packageManager.getInstallSourceInfo(ctx.packageName)
+                        .initiatingPackageName == "com.android.vending"
+                } else {
+                    @Suppress("DEPRECATION")
+                    ctx.packageManager.getInstallerPackageName(ctx.packageName) ==
+                        "com.android.vending"
+                }
+            }.getOrDefault(false)
+            if (fromPlay) openPlayStore(ctx) else openGitHubReleases(ctx)
+        }
+
+        /** patch 289: dashboard banner action. Play-installed users go to
+         *  their Play Store page; everyone else downloads the matching APK
+         *  IN-APP (progress callback) and hands it to the system installer
+         *  — no browser. On any failure the GitHub releases page opens as
+         *  fallback, so the tap never dead-ends. */
+        fun startBannerUpdate(
+            ctx: android.content.Context,
+            currentVersion: String,
+            onProgress: (Int) -> Unit,
+            onDone: () -> Unit,
+        ) {
+            val fromPlay = runCatching {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    ctx.packageManager.getInstallSourceInfo(ctx.packageName)
+                        .initiatingPackageName == "com.android.vending"
+                } else {
+                    @Suppress("DEPRECATION")
+                    ctx.packageManager.getInstallerPackageName(ctx.packageName) ==
+                        "com.android.vending"
+                }
+            }.getOrDefault(false)
+            if (fromPlay) {
+                openPlayStore(ctx)
+                onDone()
+                return
+            }
+            val self = GitHubUpdater()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                val ok = runCatching {
+                    val r = self.check(currentVersion)
+                    if (!r.updateAvailable || r.assetUrl == null)
+                        throw IllegalStateException("no usable APK asset")
+                    val apk = self.download(
+                        r.assetUrl,
+                        r.assetName ?: "KUVAVpn-update.apk",
+                        ctx,
+                    ) { p -> onProgress(p) }
+                    // commits the session; the system confirm dialog opens
+                    self.install(apk, ctx)
+                    true
+                }.getOrElse { t ->
+                    Log.w(TAG, "in-app update failed: ${t.message}")
+                    openGitHubReleases(ctx)
+                    false
+                }
+                onDone()
+                if (ok) Log.i(TAG, "in-app update handed to system installer")
+            }
+        }
+        /** patch 290: self-update handshake. Set right before the system
+         *  installer session is committed; [UpdateRestartReceiver] reads
+         *  and clears it in MY_PACKAGE_REPLACED after the replace. */
+        const val PREFS_SELF_UPDATE = "kuva_self_update"
+        const val KEY_PENDING = "pending_self_update"
+
         private const val TAG = "KuvaUpdater"
         private const val CONNECT_TIMEOUT = 10_000
         private const val READ_TIMEOUT = 30_000
@@ -242,6 +329,12 @@ class GitHubUpdater @Inject constructor() {
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             holder[0] = receiver
+            // patch 290: mark our own self-update so the MY_PACKAGE_REPLACED
+            // receiver (fires after the replace completes) knows to reopen
+            // the app. Data survives the in-place replace, so the flag set
+            // here is visible to the NEW build's receiver.
+            ctx.getSharedPreferences(PREFS_SELF_UPDATE, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PENDING, true).apply()
             session.commit(pending.intentSender)
             Log.i(TAG, "install session committed: ${apk.name} (${apk.length()} B)")
         } catch (t: Throwable) {

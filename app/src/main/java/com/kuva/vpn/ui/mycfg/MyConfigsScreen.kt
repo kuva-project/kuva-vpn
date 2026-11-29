@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import com.kuva.vpn.ui.theme.NeonPurple
 import com.kuva.vpn.ui.theme.StatusGreen
 import androidx.compose.ui.graphics.Brush
@@ -31,8 +32,10 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -82,7 +85,9 @@ fun MyConfigsScreen(
     val pingProgress by viewModel.pingProgress.collectAsStateWithLifecycle()
     val sectionPinging by viewModel.sectionPinging.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
+    // patch 287: Swift tunnels carry no config — never mark a row connected
     val connectedId = (connState as? com.kuva.vpn.domain.model.ConnectionState.Connected)?.profileId
+        ?.takeIf { appSettings.engineMode != "swift" }
     var showAddDialog by remember { mutableStateOf(false) }
     var showSubDialog by remember { mutableStateOf(false) }
     var editSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
@@ -210,10 +215,13 @@ fun MyConfigsScreen(
                 else androidx.compose.ui.text.style.TextAlign.Start,
             )
         }
+        // patch 332: the isolation subtitle is retired (user request) but its
+        // space stays — transparent text keeps the exact same line height so
+        // the buttons below don't shift up
         Text(
             stringResource(R.string.my_configs_protected),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = Color.Transparent,
         )
 
         Spacer(Modifier.height(8.dp))
@@ -223,18 +231,22 @@ fun MyConfigsScreen(
             var addMenuOpen by remember { mutableStateOf(false) }
             Button(
                 onClick = { addMenuOpen = true },
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BtnBodyBrush)
+                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                    .background(BtnGlassBrush),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = NeonPurple,
+                    contentColor = com.kuva.vpn.ui.theme.Gold,
                 ),
-                border = BorderStroke(2.dp, Brush.linearGradient(listOf(NeonPurple, PurpleGradientEnd))),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.add_manual), color = NeonPurple, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(stringResource(R.string.add_manual), style = TextStyle(brush = Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))), fontWeight = FontWeight.Bold, maxLines = 1)
                 DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.add_config), color = Color.White) },
@@ -248,60 +260,47 @@ fun MyConfigsScreen(
             }
             Button(
                 onClick = viewModel::importClipboard,
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BtnBodyBrush)
+                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                    .background(BtnGlassBrush),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = NeonPurple,
+                    contentColor = com.kuva.vpn.ui.theme.Gold,
                 ),
-                border = BorderStroke(2.dp, Brush.linearGradient(listOf(NeonPurple, PurpleGradientEnd))),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
                 Icon(Icons.Filled.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.import_clipboard), color = NeonPurple, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(stringResource(R.string.import_clipboard), style = TextStyle(brush = Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))), fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Button(
                 onClick = { launchQrScan() },
-                modifier = Modifier.weight(1f),
-                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(BtnBodyBrush)
+                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                    .background(BtnGlassBrush),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
-                    contentColor = NeonPurple,
+                    contentColor = com.kuva.vpn.ui.theme.Gold,
                 ),
-                border = BorderStroke(2.dp, Brush.linearGradient(listOf(NeonPurple, PurpleGradientEnd))),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
             ) {
                 Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.import_qr), color = NeonPurple, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(stringResource(R.string.import_qr), style = TextStyle(brush = Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))), fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (manualProfiles.isEmpty() && subProfiles.isEmpty() && subs.isEmpty()) {
-                item {
-                    // real empty state: faint neon QR icon + guide line
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            Icons.Filled.QrCode2,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = NeonPurple.copy(alpha = 0.45f),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(stringResource(R.string.no_personal),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
             // ---------- manual configs FIRST (always visible, even when empty) ----------
             item(key = "manual-header") {
                 ManualSection(
@@ -321,6 +320,29 @@ fun MyConfigsScreen(
                     onPingRow = { viewModel.pingSingle(it) },
                     onShareRow = { p -> shareTitle = p.name; shareProfile = p; shareLink = builder.build(p) },
                 )
+            }
+
+            // patch 331: empty state sits BELOW the manual header — the
+            // header keeps its normal top position and the gold QR icon
+            // floats centered underneath it
+            if (manualProfiles.isEmpty() && subProfiles.isEmpty() && subs.isEmpty()) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            Icons.Filled.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.45f),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(stringResource(R.string.no_personal),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
 
             // ---------- subscription sections (collapsible, ping in header) ----------
@@ -419,6 +441,57 @@ private fun latinDir(v: String): androidx.compose.ui.text.style.TextDirection =
         androidx.compose.ui.text.style.TextDirection.Ltr
     else androidx.compose.ui.text.style.TextDirection.Rtl
 
+// ---- patch 294: shared visual spec for the three action buttons ----
+private val BtnBodyBrush: Brush get() = Brush.linearGradient(
+    0f to com.kuva.vpn.ui.theme.ForestGreenSoft,   // patch 298: dimmed light end
+    0.55f to com.kuva.vpn.ui.theme.ForestGreen,
+    1f to com.kuva.vpn.ui.theme.ForestGreenDeep,
+    start = androidx.compose.ui.geometry.Offset(300f, 0f),
+    end = androidx.compose.ui.geometry.Offset(0f, 300f),
+)
+
+private val BtnGlassBrush = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.12f),
+    0.35f to Color.White.copy(alpha = 0.04f),
+    0.6f to Color.Transparent,
+)
+
+@Composable
+private fun shimmerGoldBorder(): Brush {
+    // patch 296: orbiting comet — a bright sector of a conic (sweep) gradient
+    // circling the whole button frame. Sweep colors wrap seamlessly (angle 360
+    // == angle 0), so the rotation never visibly stops or jumps.
+    val t = rememberInfiniteTransition(label = "goldOrbit")
+    val angle by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "goldAngle",
+    )
+    val dim = com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f)   // resting rim
+    val head = com.kuva.vpn.ui.theme.GoldLight                 // comet glow
+    val core = com.kuva.vpn.ui.theme.ShimmerCore                               // bright head
+    val a = angle / 360f                                       // rotation phase, 0..1
+    // Base periodic profile on the circle: comet sits fully inside (0.89..0.99),
+    // both seam pins (0.0 and 1.0) are the SAME resting color. Rotating every
+    // stop keeps the function continuous on the circle -> a truly seamless,
+    // never-stopping orbit with no seam artifact when the comet crosses 0/360.
+    val base = listOf(
+        0.00f to dim,
+        0.89f to dim,
+        0.92f to head.copy(alpha = 0.9f),
+        0.94f to core,
+        0.96f to head.copy(alpha = 0.9f),
+        0.99f to dim,
+        1.00f to dim,
+    )
+    val stops = base.map { (s, c) -> ((s + a) % 1f) to c }.sortedBy { it.first }
+    return Brush.sweepGradient(colorStops = stops.toTypedArray())
+}
+
 @Composable
 private fun SubscriptionSection(
     sub: SubscriptionEntity,
@@ -454,23 +527,51 @@ private fun SubscriptionSection(
     ) {
         // EDGE-BAR (removable): Box wrapper so the strip can span the card height
         Box(Modifier.fillMaxWidth()) {
-        // EDGE-BAR strip (delete this Block to revert)
+        // EDGE-BAR strip (patch 291): logo-green by default, logo-gold while this
+        // subscription hosts the currently SELECTED config
         Box(
             Modifier
                 .matchParentSize()
                 .clip(MaterialTheme.shapes.medium)
         ) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .padding(vertical = 6.dp, horizontal = 0.dp)
-                    .width(3.dp)
-                    .background(
-                        Brush.verticalGradient(listOf(NeonPurple, PurpleGradientEnd)),
-                        RoundedCornerShape(2.dp)
-                    )
-            )
+            val hostsGold = owned.any { it.id == selectedId } || owned.any { it.id == connectedId }
+            if (hostsGold) {
+                // patch 328: green edge bar is gone — a header hosting the
+                // selected OR connected config gets a flowing gold gradient
+                // bar (repeating vertical gradient sliding up/down seamlessly)
+                val goldFlow by rememberInfiniteTransition(label = "goldBarFlow").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1500, easing = androidx.compose.animation.core.LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "goldBarShift",
+                )
+                val periodPx = 160f
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .padding(vertical = 6.dp)
+                        .width(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    com.kuva.vpn.ui.theme.GoldLight,
+                                    com.kuva.vpn.ui.theme.Gold,
+                                    com.kuva.vpn.ui.theme.GoldLight,
+                                    com.kuva.vpn.ui.theme.Gold,
+                                    com.kuva.vpn.ui.theme.GoldLight,
+                                ),
+                                startY = -goldFlow * periodPx,
+                                endY = periodPx - goldFlow * periodPx,
+                                tileMode = androidx.compose.ui.graphics.TileMode.Repeated,
+                            )
+                        )
+                )
+            }
         }
         // distinct compact header (user request #2): thinner than config rows
         Column(Modifier.padding(vertical = 6.dp)) {
@@ -487,15 +588,16 @@ private fun SubscriptionSection(
                 Icon(
                     Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = com.kuva.vpn.ui.theme.Gold,
                     modifier = Modifier.size(22.dp).rotate(chevRot),
                 )
                 Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(sub.name, fontWeight = FontWeight.Bold, maxLines = 1,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontSize = 16.sp)  // header size (user request)
+                        // patch 329: gold gradient header title
+                        Text(sub.name, maxLines = 1,
+                            style = TextStyle(brush = Brush.verticalGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)), fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold))
                         // green pulsing dot: this subscription hosts the connected config
                         if (owned.any { it.id == connectedId }) {
                             Spacer(Modifier.width(8.dp))
@@ -509,7 +611,7 @@ private fun SubscriptionSection(
                 }
                 // ping all configs of this sub (spinner while the batch runs)
                 IconButton(onClick = onPingAll, modifier = Modifier.size(38.dp)) {
-                    if (pingingSub) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    if (pingingSub) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
                     else Image(painterResource(R.drawable.ic_action_ping),
                         contentDescription = null, modifier = Modifier.size(26.dp))
                 }
@@ -519,7 +621,7 @@ private fun SubscriptionSection(
                     modifier = Modifier.size(38.dp),
                     enabled = !updating,
                 ) {
-                    if (updating) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    if (updating) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
                     else ActionIconLarge(R.drawable.ic_action_update)
                 }
                 // three-dot options: pin / edit / export / remove (like the reference menu)
@@ -600,7 +702,7 @@ private fun SubscriptionSection(
                                     if (frac >= 0.9f)
                                         Brush.horizontalGradient(listOf(OveruseYellow, OveruseAmber))
                                     else
-                                        Brush.horizontalGradient(listOf(NeonPurple, AccentBlue)),
+                                        Brush.horizontalGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)),
                                     RoundedCornerShape(50)
                                 )
                         )
@@ -659,7 +761,7 @@ private fun SubscriptionSection(
                     Text(stringResource(R.string.remove_sub), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) } },
         )
     }
     // ---- configs of this subscription, swipe-to-delete ----
@@ -720,23 +822,51 @@ private fun ManualSection(
     ) {
         // EDGE-BAR (removable): Box wrapper so the strip can span the card height
         Box(Modifier.fillMaxWidth()) {
-        // EDGE-BAR strip (delete this Block to revert)
+        // EDGE-BAR strip (patch 291): logo-green by default, logo-gold while the
+        // manual section hosts the currently SELECTED config
         Box(
             Modifier
                 .matchParentSize()
                 .clip(MaterialTheme.shapes.medium)
         ) {
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxHeight()
-                    .padding(vertical = 6.dp, horizontal = 0.dp)
-                    .width(3.dp)
-                    .background(
-                        Brush.verticalGradient(listOf(NeonPurple, PurpleGradientEnd)),
-                        RoundedCornerShape(2.dp)
-                    )
-            )
+            val hostsGold = profiles.any { it.id == selectedId } || profiles.any { it.id == connectedId }
+            if (hostsGold) {
+                // patch 328: green edge bar is gone — a header hosting the
+                // selected OR connected config gets a flowing gold gradient
+                // bar (repeating vertical gradient sliding up/down seamlessly)
+                val goldFlow by rememberInfiniteTransition(label = "goldBarFlow").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(1500, easing = androidx.compose.animation.core.LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "goldBarShift",
+                )
+                val periodPx = 160f
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxHeight()
+                        .padding(vertical = 6.dp)
+                        .width(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    com.kuva.vpn.ui.theme.GoldLight,
+                                    com.kuva.vpn.ui.theme.Gold,
+                                    com.kuva.vpn.ui.theme.GoldLight,
+                                    com.kuva.vpn.ui.theme.Gold,
+                                    com.kuva.vpn.ui.theme.GoldLight,
+                                ),
+                                startY = -goldFlow * periodPx,
+                                endY = periodPx - goldFlow * periodPx,
+                                tileMode = androidx.compose.ui.graphics.TileMode.Repeated,
+                            )
+                        )
+                )
+            }
         }
         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // expand/collapse indicator, BEFORE the header name (user request)
@@ -750,15 +880,16 @@ private fun ManualSection(
             Icon(
                 Icons.Default.KeyboardArrowDown,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = com.kuva.vpn.ui.theme.Gold,
                 modifier = Modifier.size(22.dp).rotate(chevRot),
             )
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.section_manual_configs), fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontSize = 16.sp)  // same size as the subscription headers
+                    // patch 329: gold gradient header title
+                    Text(stringResource(R.string.section_manual_configs),
+                        style = TextStyle(brush = Brush.verticalGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)), fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold))
                     // green pulsing dot: this section hosts the connected config
                     if (profiles.any { it.id == connectedId }) {
                         Spacer(Modifier.width(8.dp))
@@ -772,7 +903,7 @@ private fun ManualSection(
             }
             // ping all manual configs (spinner while the batch runs)
             IconButton(onClick = onPingAll, modifier = Modifier.size(38.dp)) {
-                if (pingingAll) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                if (pingingAll) CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
                 else Image(painterResource(R.drawable.ic_action_ping),
                     contentDescription = null, modifier = Modifier.size(26.dp))
             }
@@ -845,9 +976,9 @@ private fun AddConfigDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) 
                 modifier = Modifier.fillMaxWidth(), minLines = 3,
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.save)) } },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) } },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
         },
     )
 }
@@ -869,10 +1000,10 @@ private fun AddSubscriptionDialog(onDismiss: () -> Unit, onConfirm: (String, Str
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name, url) }) { Text(stringResource(R.string.save)) }
+            TextButton(onClick = { onConfirm(name, url) }) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
         },
     )
 }
@@ -901,10 +1032,10 @@ private fun EditSubDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name, url.ifBlank { "-" }) }) { Text(stringResource(R.string.save)) }
+            TextButton(onClick = { onConfirm(name, url.ifBlank { "-" }) }) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
         },
     )
 }
@@ -953,7 +1084,7 @@ private fun StatusSnackbarHost(
                 ) {
                     Text(
                         data.visuals.actionLabel ?: "",
-                        color = NeonPurple,
+                        color = com.kuva.vpn.ui.theme.Gold,
                         fontWeight = FontWeight.Bold,
                     )
                 }

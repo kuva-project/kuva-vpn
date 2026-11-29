@@ -76,6 +76,8 @@ class KuvaApplication : Application() {
         appScope.launch {
             val s = settings.settings.first()
             applyTheme(s.themeMode)
+            // patch 342: restore the saved brand theme (default | blue_silver)
+            com.kuva.vpn.ui.theme.KuvaBrand.id = s.brandTheme
         }
 
         // One-time asset prep (geoip/geosite) is done lazily by XrayCoreManager.initCoreEnv
