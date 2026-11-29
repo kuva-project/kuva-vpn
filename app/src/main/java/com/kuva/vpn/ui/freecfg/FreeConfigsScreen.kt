@@ -8,11 +8,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
@@ -88,6 +91,7 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val selectedId by viewModel.selectedId.collectAsStateWithLifecycle()
     val connState by viewModel.connectionState.collectAsStateWithLifecycle()
+    val engineMode by viewModel.engineMode.collectAsStateWithLifecycle()
     val testingSpeed by viewModel.testingSpeed.collectAsStateWithLifecycle()
     val singlePinging by viewModel.singlePinging.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -127,7 +131,9 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
             }
         }
     }
+    // patch 287: Swift tunnels carry no config — never mark a row connected
     val connectedId = (connState as? com.kuva.vpn.domain.model.ConnectionState.Connected)?.profileId
+        ?.takeIf { engineMode != "swift" }
     val builder = remember { com.kuva.vpn.core.config.builder.ShareLinkBuilder() }
     var shareLink by remember { mutableStateOf<String?>(null) }
     var showSources by remember { mutableStateOf(false) }
@@ -339,28 +345,108 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
         }
         if (tab == 0) {
             // ================= SEARCH PANE =================
-            // ---- action area (option C): one neon-outlined Search button only;
-            // ping + transfer live in a floating bar shown when the list has rows ----
-            Button(
-                // pressing Search opens the source picker popup;
-                // its confirm button starts the actual search
-                onClick = { showSources = true },
-                enabled = !progress.running,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.Transparent,   // ghost: neon border only
-                    contentColor = NeonPurple,      // neon purple label
-                ),
-                border = BorderStroke(2.dp, Brush.linearGradient(listOf(NeonPurple, PurpleGradientEnd))),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-            ) {
-                if (searching) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = NeonPurple)
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.searching), color = NeonPurple, fontWeight = FontWeight.Bold, maxLines = 1)
-                } else {
-                    Text(stringResource(R.string.search_free), color = NeonPurple, fontWeight = FontWeight.Bold, maxLines = 1)
+            // patch 323: staged workflow — Search -> Ping -> Move to pool.
+            // Each stage enables only its own button; finished steps go gray.
+            // idle: search on | searched(+rows): ping on | pinged(+alive): move on
+            // | after transfer (progress reset) back to idle. If a search or a
+            // ping run ends with nothing usable, search re-enables to retry.
+            // patch 324: the stage is derived from the PERSISTED rows
+            // (each row's pingMs), NOT from in-memory progress — closing and
+            // reopening the app resumes the workflow where it left off:
+            //   rows empty                      -> search
+            //   rows exist, none pinged         -> ping
+            //   rows pinged, some alive         -> move to pool
+            //   rows pinged, none alive         -> search (retry)
+            val anyPinged = searchProfiles.any { it.pingMs != null }
+            val anyAlive = searchProfiles.any { (it.pingMs ?: -1) >= 0 }
+            val searchOn = !progress.running &&
+                (searchProfiles.isEmpty() || (anyPinged && !anyAlive))
+            val pingOn = myPing ||
+                (!progress.running && searchProfiles.isNotEmpty() && !anyPinged)
+            val moveOn = !progress.running && anyPinged && anyAlive
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                // gray "locked" palette for the disabled steps
+                val grayBody = SolidColor(Color(0xFF2E2E2E))
+                val grayGlass = SolidColor(Color.Transparent)
+                val grayBorder = SolidColor(Color(0xFF565656))
+                val grayTxt = TextStyle(color = Color(0xFF9E9E9E))
+                fun goldTxtStyle() = TextStyle(brush = Brush.linearGradient(
+                    listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)))
+                Button(
+                    onClick = {
+                        if (!searching) {
+                            // patch 325: after a ping run with zero alive,
+                            // tapping Search also clears the dead rows
+                            if (anyPinged && !anyAlive) viewModel.deleteDead()
+                            showSources = true
+                        }
+                    },
+                    enabled = searchOn || searching,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (searchOn || searching) SearchBtnBodyBrush else grayBody)
+                        .border(2.dp, if (searchOn || searching) shimmerGoldBorder() else grayBorder, RoundedCornerShape(12.dp))
+                        .background(if (searchOn || searching) SearchBtnGlassBrush else grayGlass),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = com.kuva.vpn.ui.theme.Gold,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                ) {
+                    val goldTxt1 = goldTxtStyle()
+                    if (searching) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.searching), style = goldTxt1, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    } else {
+                        Text(stringResource(R.string.search_free), style = if (searchOn || searching) goldTxt1 else grayTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                Button(
+                    onClick = { if (myPing) viewModel.cancelPing() else viewModel.testSearchPings() },
+                    enabled = pingOn,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (pingOn || myPing) SearchBtnBodyBrush else grayBody)
+                        .border(2.dp, if (pingOn || myPing) shimmerGoldBorder() else grayBorder, RoundedCornerShape(12.dp))
+                        .background(if (pingOn || myPing) SearchBtnGlassBrush else grayGlass),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = com.kuva.vpn.ui.theme.Gold,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                ) {
+                    val goldTxt2 = goldTxtStyle()
+                    if (myPing) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.stop_ping), style = goldTxt2, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    } else {
+                        Text(stringResource(R.string.test_ping), style = if (pingOn || myPing) goldTxt2 else grayTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                Button(
+                    onClick = viewModel::transferToVault,
+                    enabled = moveOn,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (moveOn) SearchBtnBodyBrush else grayBody)
+                        .border(2.dp, if (moveOn) shimmerGoldBorder() else grayBorder, RoundedCornerShape(12.dp))
+                        .background(if (moveOn) SearchBtnGlassBrush else grayGlass),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = com.kuva.vpn.ui.theme.Gold,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                ) {
+                    val goldTxt3 = goldTxtStyle()
+                    Text(stringResource(R.string.transfer_alive), style = if (moveOn) goldTxt3 else grayTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
@@ -373,12 +459,39 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                 ) {
                     if (searchProfiles.isEmpty()) {
                         item {
-                            Text(
-                                stringResource(R.string.no_free),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 32.dp),
-                            )
+                            // patch 325: 4-step workflow guide instead of the
+                            // old "no configs" line; RTL in Persian, LTR in English
+                            val isFa = androidx.compose.ui.platform.LocalConfiguration.current
+                                .locales[0].language == "fa"
+                            // patch 327: TextAlign.Start follows the PARAGRAPH
+                            // direction — right edge for the RTL Persian lines,
+                            // left edge for English (End flipped sides once the
+                            // paragraph became RTL in patch 326)
+                            Column(Modifier.padding(vertical = 32.dp)) {
+                                listOf(
+                                    R.string.wf_step1,
+                                    R.string.wf_step2,
+                                    R.string.wf_step3,
+                                    R.string.wf_step4,
+                                ).forEach { res ->
+                                    Text(
+                                        stringResource(res),
+                                        // patch 326: force the paragraph direction —
+                                        // without it the bidi algorithm renders the
+                                        // Persian line as LTR and the number and the
+                                        // final period swap to the wrong ends
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDirection = if (isFa)
+                                                androidx.compose.ui.text.style.TextDirection.Rtl
+                                            else
+                                                androidx.compose.ui.text.style.TextDirection.Ltr
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                     // patch 233: no keys during THIS pane's ping run — the
@@ -389,65 +502,6 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     items(searchProfiles, key = searchKeys) { p ->
                         // display-only row: no buttons, no swipe (user request)
                         SearchRow(profile = p)
-                    }
-                    item { Spacer(Modifier.height(72.dp)) }   // room for the floating bar
-                }
-                // floating action bar: only when the list has rows (option C)
-                if (searchProfiles.isNotEmpty()) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 8.dp)
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(Color(0xF0101010)),   // near-opaque dark: rows never bleed through
-                    ) {
-                        Button(
-                            onClick = { if (myPing) viewModel.cancelPing() else viewModel.testSearchPings() },
-                            // disabled while ANY other run (search / vault / mine) is alive
-                            enabled = !searching && (!progress.running || progress.runOwner == "search"),
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            // ghost style: transparent fill, neon green border
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = com.kuva.vpn.ui.theme.StatusGreen,
-                            ),
-                            border = BorderStroke(
-                                2.dp,
-                                if (myPing) Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.StatusGreen, SuccessGreenDeep))
-                                else Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.StatusGreen, SuccessGreen)),
-                            ),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        ) {
-                            if (myPing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp), strokeWidth = 2.dp,
-                                    color = com.kuva.vpn.ui.theme.StatusGreen,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.stop_ping), color = com.kuva.vpn.ui.theme.StatusGreen, fontWeight = FontWeight.Bold, maxLines = 1)
-                            } else {
-                                Text(stringResource(R.string.test_ping), color = com.kuva.vpn.ui.theme.StatusGreen, fontWeight = FontWeight.Bold, maxLines = 1)
-                            }
-                        }
-                        // Move alive -> vault: ghost with warm gold neon border (money/action color,
-                        // distinct from purple search and green ping; gray felt too passive)
-                        Button(
-                            onClick = viewModel::transferToVault,
-                            enabled = !progress.running,
-                            modifier = Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.Transparent,
-                                contentColor = com.kuva.vpn.ui.theme.Gold,
-                            ),
-                            border = BorderStroke(2.dp, Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.Gold, com.kuva.vpn.ui.theme.GoldLight))),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        ) {
-                            Text(stringResource(R.string.transfer_alive), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
                     }
                 }
             }
@@ -559,6 +613,52 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
 }
 
 /** Display-only row for the search pane: name, protocol/address, ping, source. */
+
+// ---- patch 297: shared visual spec for the metal Search button (same as MyConfigs 296) ----
+private val SearchBtnBodyBrush: Brush get() = Brush.linearGradient(
+    0f to com.kuva.vpn.ui.theme.ForestGreenSoft,   // patch 298: dimmed light end
+    0.55f to com.kuva.vpn.ui.theme.ForestGreen,
+    1f to com.kuva.vpn.ui.theme.ForestGreenDeep,
+    start = androidx.compose.ui.geometry.Offset(300f, 0f),
+    end = androidx.compose.ui.geometry.Offset(0f, 300f),
+)
+
+private val SearchBtnGlassBrush = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.12f),
+    0.35f to Color.White.copy(alpha = 0.04f),
+    0.6f to Color.Transparent,
+)
+
+@Composable
+private fun shimmerGoldBorder(): Brush {
+    // orbiting comet — bright sector of a conic gradient circling the frame,
+    // seamless 360° rotation, never stops (same as patch 296)
+    val t = rememberInfiniteTransition(label = "goldOrbit")
+    val angle by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "goldAngle",
+    )
+    val dim = com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f)
+    val head = com.kuva.vpn.ui.theme.GoldLight
+    val core = com.kuva.vpn.ui.theme.ShimmerCore
+    val a = angle / 360f
+    val base = listOf(
+        0.00f to dim,
+        0.89f to dim,
+        0.92f to head.copy(alpha = 0.9f),
+        0.94f to core,
+        0.96f to head.copy(alpha = 0.9f),
+        0.99f to dim,
+        1.00f to dim,
+    )
+    val stops = base.map { (s, c) -> ((s + a) % 1f) to c }.sortedBy { it.first }
+    return Brush.sweepGradient(colorStops = stops.toTypedArray())
+}
 
 @Composable
 private fun SearchRow(profile: Profile) {
@@ -845,7 +945,7 @@ fun ConfigRow(
                         // patch 225: fixed 52.dp box keeps the ping column
                         // aligned across rows even while some rows still spin
                         Box(Modifier.width(52.dp)) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
                         }
                     } else Text(
                         Formatters.ping(profile.pingMs),
@@ -877,7 +977,7 @@ fun ConfigRow(
                     ActionIcon(R.drawable.ic_share)
                 }
                 IconButton(onClick = onTestSpeed, modifier = Modifier.size(30.dp)) {
-                    if (testing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    if (testing) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
                     else ActionIcon(R.drawable.ic_action_speed)
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(30.dp)) {
@@ -1020,7 +1120,7 @@ private fun UndoBannerHost(
                     ) {
                         Text(
                             data.visuals.actionLabel ?: "",
-                            color = NeonPurple,
+                            color = com.kuva.vpn.ui.theme.Gold,
                             fontWeight = FontWeight.Bold,
                         )
                     }

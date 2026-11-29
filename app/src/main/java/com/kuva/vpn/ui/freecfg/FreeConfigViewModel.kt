@@ -30,6 +30,12 @@ class FreeConfigViewModel @Inject constructor(
     /** raw tunnel state; screens resolve the connected profile by name */
     val connectionState: StateFlow<com.kuva.vpn.domain.model.ConnectionState> = connRepo.state
 
+    /** patch 287: current engine mode — Swift tunnels are not config-bound,
+     *  so config screens hide their "connected" marker while it is active. */
+    val engineMode: StateFlow<String> =
+        settingsRepo.settings.map { it.engineMode }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, "xray")
+
 
     /** patch 231: ping runs are LIVE-SORTED — every ~1 s persisted batch
      *  re-fires the list flow and winners slide to the top as they arrive,

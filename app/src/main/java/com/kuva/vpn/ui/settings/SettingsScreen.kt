@@ -1,8 +1,10 @@
 package com.kuva.vpn.ui.settings
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -25,10 +27,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -44,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -59,12 +67,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -76,10 +87,19 @@ import com.kuva.vpn.R
 import com.kuva.vpn.data.settings.RoutingMode
 import com.kuva.vpn.ui.apps.AppPickerScreen
 import java.io.File
+import com.kuva.vpn.ui.theme.Gold
+import com.kuva.vpn.ui.theme.GoldLight
+import com.kuva.vpn.ui.theme.ForestGreenSoft
 import com.kuva.vpn.ui.theme.NeonPurple
 import com.kuva.vpn.ui.theme.PurpleGradientEnd
 import com.kuva.vpn.ui.theme.StatusRed
+import com.kuva.vpn.ui.theme.Gold
+import com.kuva.vpn.ui.theme.GoldLight
+import com.kuva.vpn.ui.theme.ForestGreenSoft
 import com.kuva.vpn.ui.theme.NeonPurpleLight
+import com.kuva.vpn.ui.theme.Gold
+import com.kuva.vpn.ui.theme.GoldLight
+import com.kuva.vpn.ui.theme.ForestGreenSoft
 import com.kuva.vpn.ui.theme.NeonPurpleSoft
 
 /**
@@ -133,6 +153,23 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium)
 
+        // ---------- theme (patch 340) ----------
+        SectionCard(stringResource(R.string.brand_theme)) {
+            ModeOption(
+                title = stringResource(R.string.brand_theme_default),
+                desc = stringResource(R.string.brand_theme_default_desc),
+                selected = s.brandTheme == "default",
+                onClick = { viewModel.setBrandTheme("default") },
+            )
+            // patch 342: second palette — glossy sharp silver over deep blue
+            ModeOption(
+                title = stringResource(R.string.brand_theme_blue_silver),
+                desc = stringResource(R.string.brand_theme_blue_silver_desc),
+                selected = s.brandTheme == "blue_silver",
+                onClick = { viewModel.setBrandTheme("blue_silver") },
+            )
+        }
+
         // ---------- split tunneling ----------
         SectionCard(stringResource(R.string.split_tunneling)) {
             Text(
@@ -172,20 +209,34 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
                 listOf("cloudflare", "google", "quad9", "adguard", "custom").forEach { p ->
-                    FilterChip(
-                        selected = s.dnsProvider == p,
-                        onClick = { viewModel.setDnsProvider(p) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color.Transparent,
-                            labelColor = Color.White.copy(alpha = 0.75f),
-                            selectedContainerColor = Color.Transparent,
-                            selectedLabelColor = NeonPurple,
-                        ),
-                        border = if (s.dnsProvider == p)
-                            BorderStroke(1.5.dp, Brush.linearGradient(listOf(NeonPurple, PurpleGradientEnd)))
-                        else BorderStroke(1.5.dp, Color.White.copy(alpha = 0.15f)),
-                        label = { Text(p.replaceFirstChar { it.uppercase() }) },
-                    )
+                    // patch 316: EXACT Select-all button recipe (312) — only the
+                    // width differs: wrap-content so the frame hugs its text
+                    val isSel = s.dnsProvider == p
+                    val goldTxt = TextStyle(brush = Brush.linearGradient(
+                        listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)))
+                    Box(
+                        modifier = Modifier
+                            .requiredHeight(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSel) SelBodyBrush else SolidColor(Color.White.copy(alpha = 0.06f)))
+                            .border(
+                                2.dp,
+                                if (isSel) shimmerGoldBorder() else SolidColor(Color.White.copy(alpha = 0.15f)),
+                                RoundedCornerShape(12.dp),
+                            )
+                            .then(if (isSel) Modifier.background(BtnGlassBrush2) else Modifier)
+                            .clickable { viewModel.setDnsProvider(p) }
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            p.replaceFirstChar { it.uppercase() },
+                            style = if (isSel) goldTxt
+                                    else LocalTextStyle.current.copy(color = Color.White),
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             if (s.dnsProvider == "custom") {
@@ -199,7 +250,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                         .padding(top = 8.dp),
                 )
                 TextButton(onClick = { viewModel.setCustomDns(custom) }) {
-                    Text(stringResource(R.string.save))
+                    Text(stringResource(R.string.save),
+                        color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold)
                 }
             }
             SwitchRow(
@@ -357,7 +409,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         }
 
         // ---------- about ----------
-        SectionCard(stringResource(R.string.about), initiallyExpanded = true) {
+        SectionCard(stringResource(R.string.about), initiallyExpanded = false) {  // patch 304: collapsed like the rest
             // patch 283: the in-app update UI lives on the dashboard
             // banner now (tap opens the Play Store page) — nothing here
             ValueRow(
@@ -430,11 +482,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         Spacer(Modifier.height(16.dp))
         TextButton(onClick = { showResetConfirm = true }) {
             Text(stringResource(R.string.reset_settings), color = StatusRed,
-                fontSize = 17.sp)
+                fontSize = 16.sp)
         }
         TextButton(onClick = viewModel::clearCache) {
             Text(stringResource(R.string.clear_cache), color = StatusRed,
-                fontSize = 17.sp)
+                fontSize = 16.sp)
         }
         Spacer(Modifier.height(32.dp))
     }
@@ -527,11 +579,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     TextButton(onClick = {
                         showLogPicker = false
                         showXrayLog = true
-                    }) { Text(stringResource(R.string.log_pick_xray)) }
+                    }) { Text(stringResource(R.string.log_pick_xray),
+                        color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
                     TextButton(onClick = {
                         showLogPicker = false
                         showSwiftLog = true
-                    }) { Text(stringResource(R.string.log_pick_swift)) }
+                    }) { Text(stringResource(R.string.log_pick_swift),
+                        color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
                 }
             },
             confirmButton = {},
@@ -569,7 +623,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 TextButton(onClick = {
                     viewModel.resetSettings()
                     showResetConfirm = false
-                }) { Text(stringResource(R.string.save)) }
+                }) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showResetConfirm = false }) {
@@ -633,6 +687,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                             RadioButton(
                                 selected = s.swiftPsiphonMode == mode,
                                 onClick = { showPsiphonModePick = false; viewModel.setSwiftPsiphonMode(mode) },
+                                colors = RadioButtonDefaults.colors(selectedColor = com.kuva.vpn.ui.theme.Gold),
                             )
                             Text(label, style = MaterialTheme.typography.bodyLarge)
                         }
@@ -651,7 +706,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showPsiphonModePick = false }) {
-                    Text(stringResource(R.string.cancel))
+                    Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold)
                 }
             },
         )
@@ -703,10 +758,10 @@ private fun TextEditDialog(
                     onConfirm(text)
                     onDismiss()
                 },
-            ) { Text(stringResource(R.string.save)) }
+            ) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close), color = com.kuva.vpn.ui.theme.Gold) }
         },
     )
 }
@@ -747,10 +802,10 @@ private fun NumberEditDialog(
                     parsed?.let { onConfirm(it) }
                     onDismiss()
                 },
-            ) { Text(stringResource(R.string.save)) }
+            ) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close), color = com.kuva.vpn.ui.theme.Gold) }
         },
     )
 }
@@ -776,7 +831,7 @@ private fun LogActionButton(
             icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(24.dp),
-            tint = NeonPurpleLight,  // light neon purple accent
+            tint = com.kuva.vpn.ui.theme.Gold,  // patch 319: brand gold
         )
     }
 }
@@ -908,7 +963,9 @@ private fun SectionCard(
         targetValue = if (expanded) 0f else if (rtl) 90f else -90f,
         animationSpec = tween(200),
     )
-    val titleColor = NeonPurpleSoft   // lighter neon purple accent
+    // patch 299: brand-gold section titles (gradient, matching the metal buttons)
+    val titleBrush = Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))
+    val titleColor = com.kuva.vpn.ui.theme.Gold
     Spacer(Modifier.height(16.dp))
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -933,9 +990,8 @@ private fun SectionCard(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(brush = titleBrush),
                     fontWeight = FontWeight.Bold,
-                    color = titleColor,
                 )
             }
             if (expanded) {
@@ -947,6 +1003,49 @@ private fun SectionCard(
 }
 
 /** Full-width routing-mode option row with radio indicator. */
+// ---- patch 301: metal visuals shared by selected routing options / DNS chips ----
+private val BtnGlassBrush2 = Brush.verticalGradient(
+    0f to Color.White.copy(alpha = 0.12f),
+    0.35f to Color.White.copy(alpha = 0.04f),
+    0.6f to Color.Transparent,
+)
+
+private val SelBodyBrush: Brush get() = Brush.linearGradient(
+    0f to com.kuva.vpn.ui.theme.ForestGreenSoft,
+    0.55f to com.kuva.vpn.ui.theme.ForestGreen,
+    1f to com.kuva.vpn.ui.theme.ForestGreenDeep,
+    start = androidx.compose.ui.geometry.Offset(300f, 0f),
+    end = androidx.compose.ui.geometry.Offset(0f, 300f),
+)
+
+@Composable
+private fun shimmerGoldBorder(): Brush {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "goldOrbit")
+    val angle by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                3000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+        ),
+        label = "goldAngle",
+    )
+    val dim = com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f)
+    val head = com.kuva.vpn.ui.theme.GoldLight
+    val core = com.kuva.vpn.ui.theme.ShimmerCore
+    val a = angle / 360f
+    val base = listOf(
+        0.00f to dim, 0.89f to dim,
+        0.92f to head.copy(alpha = 0.9f),
+        0.94f to core,
+        0.96f to head.copy(alpha = 0.9f),
+        0.99f to dim, 1.00f to dim,
+    )
+    val stops = base.map { (s, c) -> ((s + a) % 1f) to c }.sortedBy { it.first }
+    return Brush.sweepGradient(colorStops = stops.toTypedArray())
+}
+
 @Composable
 private fun ModeOption(
     title: String,
@@ -958,14 +1057,14 @@ private fun ModeOption(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .then(if (selected) Modifier.background(SelBodyBrush) else Modifier),
         colors = CardDefaults.cardColors(
-            containerColor = if (selected) NeonPurple.copy(alpha = 0.18f)
-            else Color.White.copy(alpha = 0.06f),
+            // patch 301: selected option = metal green body + orbiting gold rim
+            containerColor = if (selected) Color.Transparent else Color.White.copy(alpha = 0.06f),
         ),
-        border = if (selected)
-            BorderStroke(1.5.dp, Brush.linearGradient(listOf(NeonPurple, PurpleGradientEnd)))
-        else null,
+        border = if (selected) BorderStroke(1.5.dp, shimmerGoldBorder()) else null,
         shape = RoundedCornerShape(14.dp),
     ) {
         Row(
@@ -985,7 +1084,13 @@ private fun ModeOption(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            RadioButton(selected = selected, onClick = null)
+            RadioButton(
+                selected = selected,
+                onClick = null,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = com.kuva.vpn.ui.theme.Gold,
+                ),
+            )
         }
     }
 }
@@ -1023,16 +1128,50 @@ private fun SwitchRow(
                 )
             }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = if (enabled) onChange else null,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = NeonPurple,   // neon purple
-                checkedThumbColor = Color(0xFF101010),
-                checkedBorderColor = NeonPurple,
-            ),
+        // patch 321: real sliding switch — green-gradient track with an
+        // animated rotating gold border (same shimmer as the buttons),
+        // and a gold thumb that actually slides left/right
+        val thumbStart by animateDpAsState(
+            targetValue = if (checked) 24.dp else 4.dp,
+            animationSpec = tween(200),
+            label = "kuvaSwitchSlide",
         )
+        Box(
+            modifier = Modifier
+                .size(width = 52.dp, height = 32.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    if (checked)
+                        Brush.linearGradient(
+                            listOf(com.kuva.vpn.ui.theme.ForestGreenSoft, com.kuva.vpn.ui.theme.ForestGreen, com.kuva.vpn.ui.theme.ForestGreenDeep)
+                        )
+                    else
+                        SolidColor(MaterialTheme.colorScheme.surfaceVariant)
+                )
+                .border(
+                    2.dp,
+                    if (checked) shimmerGoldBorder()
+                    else SolidColor(Color.White.copy(alpha = 0.12f)),
+                    RoundedCornerShape(16.dp),
+                )
+                .clickable(enabled = enabled) { onChange(!checked) },
+        ) {
+            // sliding gold thumb
+            Box(
+                modifier = Modifier
+                    .padding(start = thumbStart)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (checked)
+                            Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))
+                        else
+                            SolidColor(MaterialTheme.colorScheme.outline)
+                    )
+                    .border(1.dp, SolidColor(com.kuva.vpn.ui.theme.ForestGreenDeep.copy(alpha = 0.35f)), CircleShape)
+                    .align(Alignment.CenterStart),
+            ) {}
+        }
     }
 }
 

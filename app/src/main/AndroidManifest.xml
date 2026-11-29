@@ -2,12 +2,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- patch 288: package visibility for the split-tunnel App Picker.
+         the all-packages permission was removed in patch 282 (Play policy); this
+         launcher-intent query is the policy-safe way to enumerate all
+         launchable user apps instead. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- In-app self-update from GitHub Releases (system install prompt) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- patch 289: in-app self-update for GitHub-installed users (system
+         PackageInstaller session). NOTE for a future Play AAB: Play does
+         not accept this permission for VPN apps — strip it from the Play
+         variant via a flavor manifest with tools:node="remove".
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- lets the app ask the user (via Settings row) to be exempt from
          battery optimization so the VPN tunnel is not killed in background -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -130,5 +147,17 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+        <!-- patch 290: fires at the app itself after an in-place package
+             replace; reopens the app ONLY for our own in-app self-update
+             (flag checked inside). MY_PACKAGE_REPLACED is a system-only
+             broadcast, so the receiver needs no export. -->
+        <receiver
+            android:name=".core.update.UpdateRestartReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>

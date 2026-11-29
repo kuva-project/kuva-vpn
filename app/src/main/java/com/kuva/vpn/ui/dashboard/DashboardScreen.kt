@@ -55,10 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -350,7 +353,8 @@ fun DashboardScreen(
                     "KUVA VPN",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = GoldLight,
+                    // patch 343: logo lock — stays default-gold in every theme
+                    color = com.kuva.vpn.ui.theme.LogoGold,
                 )
                 // status chip: appears only while the power button is scrolled
                 // away — colored dot + state text, same palette as the button
@@ -399,12 +403,26 @@ fun DashboardScreen(
         }
         }  // end LTR header provider
 
-        // update-available banner: visible until the app is updated;
-        // tapping it opens the Play Store page (patch 283)
+        // update-available banner: visible until the app is updated.
+        // patch 289: tap starts an in-app APK download for non-Play
+        // installs (system installer dialog at the end); Play installs
+        // still go to the Play Store page; any failure falls back to the
+        // GitHub releases page. Taps are ignored while a download runs.
+        var updateProgress by remember { mutableStateOf<Int?>(null) }
         androidx.compose.animation.AnimatedVisibility(visible = appUpdateLatest != null) {
-            UpdateBanner(onOpenPlay = {
-                com.kuva.vpn.core.update.GitHubUpdater.openPlayStore(exitContext)
-            })
+            UpdateBanner(
+                progress = updateProgress,
+                onOpenPlay = {
+                    if (updateProgress == null) {
+                        com.kuva.vpn.core.update.GitHubUpdater.startBannerUpdate(
+                            exitContext,
+                            com.kuva.vpn.BuildConfig.VERSION_NAME,
+                            onProgress = { p -> updateProgress = p },
+                            onDone = { updateProgress = null },
+                        )
+                    }
+                },
+            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -480,6 +498,24 @@ fun DashboardScreen(
         // LTR so Xray Core is always LEFT and Kuva Swift always RIGHT,
         // even on Persian (RTL) layout
         val engineMode = viewModel.engineMode.collectAsState().value
+        // patch 335: active engine title gets the gold gradient (brand)
+        // patch 344 (combo 1+2): THREE-stop depth gradient (light top -> metal
+        // mid -> dark bottom = real metal look) + a soft dark shadow under the
+        // glyphs, so the active label stays crisp and readable even in the
+        // low-saturation silver/blue theme. Tokens resolve per active theme:
+        // default = gold family, blue_silver = silver family. No new colors.
+        val engineGold = TextStyle(
+            brush = Brush.verticalGradient(listOf(
+                com.kuva.vpn.ui.theme.GoldLight,
+                com.kuva.vpn.ui.theme.Gold,
+                com.kuva.vpn.ui.theme.GoldDark,
+            )),
+            shadow = Shadow(
+                color = Color.Black.copy(alpha = 0.85f),
+                offset = androidx.compose.ui.geometry.Offset(0f, 2f),
+                blurRadius = 8f,
+            ),
+        )
         Spacer(Modifier.height(14.dp))
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
@@ -488,9 +524,18 @@ fun DashboardScreen(
             ) {
                 Text(
                     stringResource(R.string.engine_xray),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (engineMode == "xray") FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (engineMode == "xray") NeonSwitchBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    // patch 336: gradient belongs in `style` (TextStyle brush),
+                    // `color` only takes plain Colors — 335 put it in the wrong slot
+                    style = if (engineMode == "xray")
+                        MaterialTheme.typography.titleMedium.copy(brush = engineGold.brush)
+                    else
+                        MaterialTheme.typography.titleMedium,
+                    fontWeight = if (engineMode == "xray") FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (engineMode == "xray") Color.Unspecified
+                        // patch 345: inactive label recedes — 45% alpha
+                        // (was full onSurfaceVariant, too close to the
+                        // now-metal+shadow active label in contrast)
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                 )
                 EngineSwitch(
                     swift = engineMode == "swift",
@@ -498,9 +543,14 @@ fun DashboardScreen(
                 )
                 Text(
                     stringResource(R.string.engine_swift),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (engineMode == "swift") FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (engineMode == "swift") NeonSwitchBlue else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = if (engineMode == "swift")
+                        MaterialTheme.typography.titleMedium.copy(brush = engineGold.brush)
+                    else
+                        MaterialTheme.typography.titleMedium,
+                    fontWeight = if (engineMode == "swift") FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (engineMode == "swift") Color.Unspecified
+                        // patch 345: inactive label recedes (see above)
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                 )
             }
         }
@@ -708,6 +758,35 @@ private fun PowerGlyph(color: Color) {
     }
 }
 
+
+/** patch 335: orbiting gold comet border — same as the config screens. */
+@Composable
+private fun shimmerGoldBorder(): Brush {
+    val t = rememberInfiniteTransition(label = "goldOrbitDash")
+    val angle by t.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "goldAngleDash",
+    )
+    val dim = com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f)   // resting rim
+    val head = com.kuva.vpn.ui.theme.GoldLight                 // comet glow
+    val core = com.kuva.vpn.ui.theme.ShimmerCore                                // hot core
+    val base = listOf(
+        0.00f to dim, 0.89f to dim,
+        0.92f to head.copy(alpha = 0.9f),
+        0.94f to core,
+        0.96f to head.copy(alpha = 0.9f),
+        0.99f to dim, 1.00f to dim,
+    )
+    val a = angle / 360f
+    val stops = base.map { (s, c) -> ((s + a) % 1f) to c }.sortedBy { it.first }
+    return Brush.sweepGradient(colorStops = stops.toTypedArray())
+}
+
 @Composable
 private fun StatCard(
     modifier: Modifier = Modifier,
@@ -790,7 +869,7 @@ private fun SwiftCard(psiphonOn: Boolean, psiphonMode: String, isFa: Boolean) {
 }
 
 @Composable
-private fun UpdateBanner(onOpenPlay: () -> Unit = {}) {
+private fun UpdateBanner(progress: Int? = null, onOpenPlay: () -> Unit = {}) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -817,7 +896,10 @@ private fun UpdateBanner(onOpenPlay: () -> Unit = {}) {
                 color = GoldLight,
             )
             Text(
-                stringResource(R.string.update_banner_body),
+                if (progress != null)
+                    stringResource(R.string.update_banner_downloading, progress)
+                else
+                    stringResource(R.string.update_banner_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -845,10 +927,17 @@ private fun EngineSwitch(swift: Boolean, onToggle: () -> Unit) {
             .width(58.dp)
             .height(30.dp)
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.10f))
+            // patch 337: the engine switch is a two-way selector, not an
+            // on/off — BOTH states stay fully "active": green gradient track,
+            // rotating gold border, gold knob. Only the knob side changes.
+            .background(
+                Brush.verticalGradient(
+                    listOf(com.kuva.vpn.ui.theme.ForestGreenSoft, com.kuva.vpn.ui.theme.ForestGreen, com.kuva.vpn.ui.theme.ForestGreenDeep)
+                )
+            )
             .border(
-                width = 1.dp,
-                brush = Brush.horizontalGradient(listOf(Gold, GoldLight)),
+                width = 2.dp,
+                brush = shimmerGoldBorder(),
                 shape = RoundedCornerShape(50),
             )
             .pointerInput(Unit) {
@@ -866,9 +955,7 @@ private fun EngineSwitch(swift: Boolean, onToggle: () -> Unit) {
                 .size(knob)
                 .clip(CircleShape)
                 .background(
-                    Brush.verticalGradient(
-                        listOf(NeonSwitchBlue, NeonSwitchBlue.copy(alpha = 0.75f))
-                    )
+                    Brush.verticalGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))
                 ),
         )
     }
