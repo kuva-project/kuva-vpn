@@ -85,7 +85,7 @@
     <string name="sources_custom">Your own links (optional)</string>
     <string name="sources_custom_hint">Subscription URL or raw list, separate with comma or new line</string>
     <string name="search_free_short">Search free</string>
-    <string name="searching">Searching sources…</string>
+    <string name="searching">Searching</string>
     <string name="source_progress">%1$d sources • %2$d found • %3$d valid</string>
     <string name="found_live">Found: %1$d / %2$d</string>
     <string name="progress_pinging">Pinging %1$d configs…</string>
@@ -352,14 +352,21 @@
     <string name="swift_sni_hint">Server name in the MASQUE handshake. Leave empty for the default; blank + Save resets it.</string>
     <string name="swift_psiphon">Psiphon routing</string>
     <string name="swift_psiphon_desc">Route the Swift connection through the Psiphon network — use when direct routes are blocked; connect takes longer</string>
-    <string name="swift_psiphon_mode">Psiphon mode</string>
-    <string name="psiphon_mode_chain">WARP → Psiphon</string>
-    <string name="psiphon_mode_reverse">Psiphon → WARP</string>
-    <string name="psiphon_mode_chain_desc">The MASQUE tunnel connects directly and Psiphon runs inside it — fastest to connect on strained networks; the exit IP is Psiphon\'s.</string>
-    <string name="psiphon_mode_reverse_desc">The whole tunnel is dialled through Psiphon — the exit IP stays WARP, while the tunnel path follows the selected Psiphon country.</string>
     <string name="psiphon_title">Psiphon</string>
     <string name="psiphon_on">On</string>
     <string name="psiphon_off">Off</string>
+    <!-- patch 357: swift transport selector -->
+    <string name="transport_masque">MASQUE</string>
+    <string name="transport_wireguard">WireGuard</string>
+    <string name="transport_gool">Gool</string>
+    <string name="transport_note_masque">MASQUE: Psiphon chain and reverse are both available.</string>
+    <string name="transport_note_wg">WireGuard: Psiphon chain is available; reverse is not (WG needs UDP).</string>
+    <string name="transport_note_gool">Gool: WireGuard inside MASQUE — chain and reverse Psiphon are both available.</string>
+    <string name="psiphon_reverse_row">Reverse mode</string>
+    <string name="psiphon_reverse_locked">Locked</string>
+    <string name="swift_row_status">Status</string>
+    <string name="config_row_name">Config</string>
+    <string name="swift_keepalive">WireGuard keepalive (seconds)</string>
     <string name="psiphon_auto">Auto</string>
     <string name="swift_psiphon_country">Psiphon exit country</string>
     <string name="swift_psiphon_country_auto">Auto</string>

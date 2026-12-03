@@ -124,7 +124,13 @@ object XrayConfigBuilder {
         if (opts.bypassLan) {
             rules.put(JSONObject()
                 .put("type", "field")
-                .put("ip", JSONArray(listOf("geoip:private")))
+                // patch 356-a: explicit RFC1918/loopback/link-local CIDRs instead of
+                // "geoip:private" — some geo databases (e.g. FDeghy geoip.dat) carry no
+                // "private" category, and a missing category makes the core reject the
+                // routing config at start. Literal CIDRs are database-independent.
+                .put("ip", JSONArray(listOf(
+                    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+                    "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fe80::/10")))
                 .put("outboundTag", "direct"))
         }
         // Iranian sites & IPs -> DIRECT (v2rayNG/v2Box "bypass Iran" parity).
@@ -177,7 +183,7 @@ object XrayConfigBuilder {
         // IPIfNonMatch resolved EVERY new domain through the tunnel DNS
         // (tcp://8.8.8.8) before routing — dozens of extra round-trips for
         // media-heavy apps (Instagram clips timing out). LAN bypass is
-        // unaffected: LAN traffic is IP-literal and still matches geoip:private.
+        // unaffected: LAN traffic is IP-literal and matches the CIDR rule above.
         root.put("routing", JSONObject()
             .put("domainStrategy", "AsIs")
             .put("rules", rules))

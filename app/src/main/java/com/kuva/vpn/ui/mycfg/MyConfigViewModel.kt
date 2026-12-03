@@ -35,6 +35,21 @@ class MyConfigViewModel @Inject constructor(
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly,
             com.kuva.vpn.data.settings.AppSettings())
 
+    // patch 363: header open/closed state — lives in the ViewModel so it
+    // survives tab switches and recompositions; dies with the process
+    // (full app close resets everything, per user request).
+    // Key: "manual" for the manual section, "sub:<id>" per subscription.
+    private val _headerOpen = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    /** current open state of a header, [default] when never touched */
+    fun isHeaderOpen(key: String, default: Boolean): Boolean =
+        _headerOpen[key] ?: default
+
+    /** flip a header's open state */
+    fun toggleHeader(key: String, default: Boolean) {
+        _headerOpen[key] = !(_headerOpen[key] ?: default)
+    }
+
     /** raw tunnel state; screens resolve the connected profile by name */
     val connectionState: StateFlow<com.kuva.vpn.domain.model.ConnectionState> = connRepo.state
 

@@ -22,14 +22,15 @@ Premium Android VPN client with **two engines**: the classic **Xray-core**
 (VLESS / VMess / Trojan / Shadowsocks / SOCKS / HTTP; REALITY, TLS, WebSocket,
 gRPC, HTTP/2, HTTPUpgrade, XHTTP transports) and the serverless **Kuva Swift**
 (MASQUE via the bundled open-source Aether core, AGPL-3.0) that connects with
-no profile at all — including an optional per-country **Psiphon** layer
-(WARP → Psiphon). Kotlin + Jetpack Compose (Material 3), Clean Architecture + MVVM.
+no profile at all — with a **transport switch** (MASQUE /
+WireGuard / Gool, i.e. WARP ← MASQUE) and an optional per-country
+**Psiphon** layer (chain or reverse). Kotlin + Jetpack Compose (Material 3), Clean Architecture + MVVM.
 
 ## Feature map
 
 | Area | What's implemented | Where |
 |---|---|---|
-| Kuva Swift engine | Serverless MASQUE (HTTP/2 + TLS ClientHello fragmentation) — connects with no profile; bundled Aether v2.4.0 core (AGPL-3.0); engine switch on dashboard & Settings; per-session reset to Xray; optional Psiphon reverse-mode routing with 28-country exit picker | `core/swift/`, `ui/configless/` |
+| Kuva Swift engine | Serverless MASQUE (HTTP/2 + TLS ClientHello fragmentation) — connects with no profile; **three transports** on a capsule switch: MASQUE / WireGuard / Gool (WARP ← MASQUE); bundled Aether v2.4.0 core (AGPL-3.0); engine switch on dashboard & Settings; Psiphon layer (chain with every transport, reverse MASQUE/Gool-only) with 28-country exit picker | `core/swift/`, `ui/configless/` |
 | Real VPN tunnel | `VpnService` TUN + hev-socks5-tunnel (TUN→SOCKS) + Xray core | `core/service/KuvaVpnService.kt`, `core/tunnel/Tun2Socks.kt` |
 | Config parsing | vless/vmess/trojan/ss/socks/http share links + raw Xray JSON, crash-safe | `core/config/parser/ShareLinkParser.kt` |
 | Config generation | Full Xray JSON (inbounds, DNS, routing, stats, REALITY/TLS) | `core/config/XrayConfigBuilder.kt` |
