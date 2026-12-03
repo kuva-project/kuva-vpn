@@ -95,13 +95,6 @@ and confirm the system install dialog — your profiles and settings are kept.
 First time only: if the app shows *"Install permission needed"*, tap it and
 allow **Install unknown apps** for KUVAVpn, then retry.
 
-**Building from source:** see **docs/BUILDING.md** (one-time toolchain setup +
-two build commands).
-
-```powershell
-.\gradlew.bat assembleDebug     # debug build
-.\gradlew.bat assembleRelease   # signed release — requires your own keystore
-```
 
 ## Privacy
 
