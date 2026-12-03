@@ -106,6 +106,9 @@ class SwiftCoreManager @Inject constructor() {
             line.contains("validating data-plane") -> 93 to STAGE_TESTING
             line.contains("tunnel validated") -> 97 to STAGE_TESTING
             line.contains("warp on") -> 98 to STAGE_FINAL
+            // patch 357: wireguard/gool readiness — the wg/gool paths print
+            // "serving socks5" instead of "warp on"
+            line.contains("serving socks5") -> 98 to STAGE_FINAL
             else -> null
         } ?: return
         val (pct, stage) = event
@@ -284,6 +287,12 @@ class SwiftCoreManager @Inject constructor() {
         noize: Boolean = false,
         // custom MASQUE SNI; "" = core default (www.cloudflare.com on 2.4.0)
         sni: String = "",
+        // patch 357: transport — "masque" (default), "wireguard" (direct
+        // WARP over UDP, --wg) or "gool" (wireguard carried inside masque,
+        // --gool). Flags verified against the aether CLI (cli.rs).
+        transport: String = "masque",
+        // patch 357: wireguard persistent keepalive seconds (wg + gool only)
+        keepalive: Int = 5,
     ): Boolean {
         if (process != null) return true
         val bin = binary(context) ?: run {
@@ -305,15 +314,30 @@ class SwiftCoreManager @Inject constructor() {
         // Psiphon mode always rides HTTP/2: with --psiphon-reverse the core
         // dials the tunnel through psiphon on an http/2 carrier and sets
         // AETHER_MASQUE_HTTP2=1 itself, so --h3 would be ignored/misleading.
-        val transport = if (h3 && !psiphon) "--h3" else "--h2"
+        val h2h3 = if (h3 && !psiphon) "--h3" else "--h2"
+        // patch 357: transport selection — masque keeps the classic h2/h3
+        // flags; wireguard/gool swap the tunnel protocol flag in. keepalive
+        // only applies to the wireguard-carrying transports.
+        val chainRide = psiphon && (psiphonMode != "reverse" || transport == "wireguard")
         val args = buildList {
             add(bin.absolutePath)
-            add("--masque"); add(transport)
+            when (transport) {
+                "wireguard" -> add("--wg")
+                // patch 357-f: the OUTER masque hop of gool reads the same
+                // AETHER_MASQUE_HTTP2 env as plain masque (cli.rs:664-665) —
+                // pass --h2/--h3 explicitly, otherwise the core defaults to
+                // HTTP/3 which never connects on restricted networks
+                // (the same h3 stall we fixed for masque in patch 224)
+                "gool" -> { add("--gool"); add(h2h3) }
+                else -> { add("--masque"); add(h2h3) }
+            }
+            if (transport != "masque") { add("--keepalive"); add(keepalive.toString()) }
             // ClientHello fragmenting is opt-in since patch 216: with the
             // flag always on, Hamrah-Aval accepted the h2 control plane but
             // stalled the data plane 30-60 s in (keepalive-timeout loop).
             // The core's own default is fragment OFF.
-            if (fragment) add("--fragment")
+            // patch 357: fragment splits the TLS ClientHello — masque-only
+            if (transport == "masque" && fragment) add("--fragment")
             // Endpoint scan and psiphon: in reverse mode the tunnel is
             // dialled through psiphon, so a scan would measure endpoints
             // from psiphon's exit and slow the start down. In chain mode
@@ -334,7 +358,11 @@ class SwiftCoreManager @Inject constructor() {
                 // Either way the app keeps dialling the core's own socks
                 // port (the psiphon relay listener is TCP-only and must
                 // never carry tun2socks).
-                if (psiphonMode == "chain") add("--psiphon") else add("--psiphon-reverse")
+                // patch 357: the core refuses --psiphon-reverse with
+                // wireguard (needs_udp_to_warp); the UI locks the toggle,
+                // but a stale stored mode must never crash the start —
+                // coerce to chain there
+                if (chainRide) add("--psiphon") else add("--psiphon-reverse")
                 // aether's --psiphon-region maps to AETHER_PSIPHON_REGION and
                 // only accepts exactly two ASCII letters; anything else would
                 // silently fall back to Auto, so we pre-filter here too
@@ -348,7 +376,8 @@ class SwiftCoreManager @Inject constructor() {
             add("--quick-reconnect")
             // custom MASQUE SNI (patch 216): passed only when the user set
             // one; empty keeps the core's default (www.cloudflare.com)
-            if (sni.isNotBlank()) { add("--masque-sni"); add(sni) }
+            // patch 357: masque handshake SNI — meaningless on wg/gool
+            if (transport == "masque" && sni.isNotBlank()) { add("--masque-sni"); add(sni) }
             // patch 220: the --bind proxy ALWAYS exits via WARP. In chain
             // mode that would silently send user traffic out of the WARP
             // exit (IR-geolocated on Hamrah-Aval, 2026-11-16) while the
@@ -358,7 +387,7 @@ class SwiftCoreManager @Inject constructor() {
             // chain mode the core's WARP proxy moves aside and the user's
             // main port is given to psiphon via --psiphon-bind (v2.4.0):
             // tun2socks then dials the psiphon exit directly.
-            if (psiphon && psiphonMode == "chain") {
+            if (psiphon && chainRide) {
                 add("--bind"); add("127.0.0.1:${bindPort + 2}")
                 add("--psiphon-bind"); add("127.0.0.1:$bindPort")
             } else {
@@ -418,12 +447,22 @@ class SwiftCoreManager @Inject constructor() {
                         }
                         if (!tunnelValidated && it.contains("tunnel validated")) tunnelValidated = true
                         if (it.contains("tunnel validated")) tunnelRestored = true
-                        if (it.contains("MASQUE tunnel ended")) {
+                        if (it.contains("MASQUE tunnel ended") ||
+                            // patch 357: wg/gool teardown lines
+                            it.contains("WireGuard tunnel ended") ||
+                            it.contains("WireGuard tunnel closed") ||
+                            it.contains("gool tunnel ended") ||
+                            it.contains("gool tunnel closed")
+                        ) {
                             tunnelRestored = false
                             noteTunnelEnded()
                             onTunnelEnded?.invoke()
                         }
                         if (!warpReady && it.contains("warp on")) warpReady = true
+                        // patch 357: wg/gool print no "warp on" line; their
+                        // end-to-end validation line is the ready marker
+                        if (!warpReady && transport != "masque" &&
+                            it.contains("wireguard tunnel validated")) warpReady = true
                         if (!psiphonReady && it.contains("psiphon is ready")) psiphonReady = true
                         notePsiphonDeath(it)
                     }
@@ -446,12 +485,22 @@ class SwiftCoreManager @Inject constructor() {
                         }
                         if (!tunnelValidated && it.contains("tunnel validated")) tunnelValidated = true
                         if (it.contains("tunnel validated")) tunnelRestored = true
-                        if (it.contains("MASQUE tunnel ended")) {
+                        if (it.contains("MASQUE tunnel ended") ||
+                            // patch 357: wg/gool teardown lines
+                            it.contains("WireGuard tunnel ended") ||
+                            it.contains("WireGuard tunnel closed") ||
+                            it.contains("gool tunnel ended") ||
+                            it.contains("gool tunnel closed")
+                        ) {
                             tunnelRestored = false
                             noteTunnelEnded()
                             onTunnelEnded?.invoke()
                         }
                         if (!warpReady && it.contains("warp on")) warpReady = true
+                        // patch 357: wg/gool print no "warp on" line; their
+                        // end-to-end validation line is the ready marker
+                        if (!warpReady && transport != "masque" &&
+                            it.contains("wireguard tunnel validated")) warpReady = true
                         if (!psiphonReady && it.contains("psiphon is ready")) psiphonReady = true
                         notePsiphonDeath(it)
                     }

@@ -233,11 +233,11 @@ fun MyConfigsScreen(
                 onClick = { addMenuOpen = true },
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(BtnBodyBrush)
-                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50))
                     .background(BtnGlassBrush),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
                     contentColor = com.kuva.vpn.ui.theme.Gold,
@@ -262,11 +262,11 @@ fun MyConfigsScreen(
                 onClick = viewModel::importClipboard,
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(BtnBodyBrush)
-                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50))
                     .background(BtnGlassBrush),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
                     contentColor = com.kuva.vpn.ui.theme.Gold,
@@ -281,11 +281,11 @@ fun MyConfigsScreen(
                 onClick = { launchQrScan() },
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(50))
                     .background(BtnBodyBrush)
-                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
+                    .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50))
                     .background(BtnGlassBrush),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color.Transparent,
                     contentColor = com.kuva.vpn.ui.theme.Gold,
@@ -305,6 +305,8 @@ fun MyConfigsScreen(
             item(key = "manual-header") {
                 ManualSection(
                     profiles = manualProfiles,
+                    headerOpen = viewModel.isHeaderOpen("manual", true),
+                    onHeaderToggle = { viewModel.toggleHeader("manual", true) },
                     selectedId = selectedId,
                     connectedId = connectedId,
                     testingIds = testingSpeed,
@@ -349,6 +351,8 @@ fun MyConfigsScreen(
             items(subs, key = { "sub-${it.id}" }) { sub ->
                 SubscriptionSection(
                     sub = sub,
+                    headerOpen = viewModel.isHeaderOpen("sub:" + sub.id, false),
+                    onHeaderToggle = { viewModel.toggleHeader("sub:" + sub.id, false) },
                     owned = subProfiles.filter { it.subscriptionId == sub.id },
                     selectedId = selectedId,
                     connectedId = connectedId,
@@ -495,6 +499,9 @@ private fun shimmerGoldBorder(): Brush {
 @Composable
 private fun SubscriptionSection(
     sub: SubscriptionEntity,
+    // patch 363: open state owned by the ViewModel (survives tab switches)
+    headerOpen: Boolean = false,
+    onHeaderToggle: () -> Unit = {},
     owned: List<Profile>,
     selectedId: Long?,
     connectedId: Long? = null,
@@ -517,10 +524,11 @@ private fun SubscriptionSection(
     onShareRow: (Profile) -> Unit = {},
     updating: Boolean = false,           // refresh fetch running -> spinner on the update button
 ) {
-    var expanded by remember(sub.id) { mutableStateOf(false) }
+    // patch 363: state hoisted to the ViewModel — no reset on tab switch
+    val expanded = headerOpen
     var confirmRemove by remember(sub.id) { mutableStateOf(false) }
     Card(
-        onClick = { expanded = !expanded },
+        onClick = onHeaderToggle,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.22f)),
@@ -798,6 +806,9 @@ private fun SubscriptionSection(
 @Composable
 private fun ManualSection(
     profiles: List<Profile>,
+    // patch 363: open state owned by the ViewModel (survives tab switches)
+    headerOpen: Boolean = true,
+    onHeaderToggle: () -> Unit = {},
     selectedId: Long?,
     connectedId: Long? = null,
     testingIds: Set<Long> = emptySet(),
@@ -813,9 +824,10 @@ private fun ManualSection(
     onPingRow: (Long) -> Unit = {},
     onShareRow: (Profile) -> Unit = {},
 ) {
-    var expanded by remember { mutableStateOf(true) }
+    // patch 363: state hoisted to the ViewModel — no reset on tab switch
+    val expanded = headerOpen
     Card(
-        onClick = { expanded = !expanded },
+        onClick = onHeaderToggle,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.22f)),

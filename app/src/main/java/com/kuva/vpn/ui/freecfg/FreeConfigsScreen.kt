@@ -23,6 +23,9 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +65,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kuva.vpn.R
@@ -159,14 +170,26 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
 
         // ---- pane switch (neon orange labels + indicator) ----
         val neon = Color(0xFFFF6D00)
+        // patch 359: swipe between the two tabs — both panes live in a
+        // HorizontalPager, so dragging the screen moves them TOGETHER (glued
+        // panes, exactly like flipping browser tabs). Tab taps page via
+        // animateScrollToPage; the ViewModel tab syncs from the DRAGGED page
+        // the moment the drag crosses halfway (currentPage flips early), so
+        // the progress line and workflow stage switch along with the drag.
+        val dragScope = rememberCoroutineScope()
+        val pagerState = rememberPagerState(initialPage = tab, pageCount = { 2 })
+        LaunchedEffect(pagerState.currentPage) {
+            if (viewModel.tab.value != pagerState.currentPage)
+                viewModel.setTab(pagerState.currentPage)
+        }
         TabRow(
-            selectedTabIndex = tab,
+            selectedTabIndex = pagerState.currentPage,
             containerColor = Color.Transparent,
             divider = {},
             indicator = { tabPositions ->
                 Box(
                     Modifier
-                        .tabIndicatorOffsetCompat(tabPositions[tab])
+                        .tabIndicatorOffsetDrag(tabPositions, pagerState)
                         .fillMaxWidth()
                         .height(3.dp)
                         .background(neon),
@@ -175,19 +198,19 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
         ) {
             Tab(
                 selected = tab == 0,
-                onClick = { viewModel.setTab(0) },
+                onClick = { dragScope.launch { pagerState.animateScrollToPage(0) } },
                 text = { Text(
                     "${stringResource(R.string.tab_search)} (${searchProfiles.size})",
-                    color = if (tab == 0) neon else neon.copy(alpha = 0.65f),
+                    color = if (pagerState.currentPage == 0) neon else neon.copy(alpha = 0.65f),
                     fontSize = 15.sp,
                 ) },
             )
             Tab(
                 selected = tab == 1,
-                onClick = { viewModel.setTab(1) },
+                onClick = { dragScope.launch { pagerState.animateScrollToPage(1) } },
                 text = { Text(
                     "${stringResource(R.string.tab_vault)} (${vaultProfiles.size})",
-                    color = if (tab == 1) neon else neon.copy(alpha = 0.65f),
+                    color = if (pagerState.currentPage == 1) neon else neon.copy(alpha = 0.65f),
                     fontSize = 15.sp,
                 ) },
             )
@@ -343,7 +366,17 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                 searchSettle = false
             }
         }
-        if (tab == 0) {
+        // patch 359: BOTH panes inside one pager — dragging slides them
+        // together; each page keeps its own list state (declared above)
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) { pg ->
+        // 359-a: page content MUST be one Column — pager stacks multiple
+        // root children OVERLAPPING (Box-like), which buried the lists
+        // under the button rows. Column restores the vertical flow.
+        Column(Modifier.fillMaxSize()) {
+        if (pg == 0) {
             // ================= SEARCH PANE =================
             // patch 323: staged workflow — Search -> Ping -> Move to pool.
             // Each stage enables only its own button; finished steps go gray.
@@ -364,91 +397,43 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
             val pingOn = myPing ||
                 (!progress.running && searchProfiles.isNotEmpty() && !anyPinged)
             val moveOn = !progress.running && anyPinged && anyAlive
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                // gray "locked" palette for the disabled steps
-                val grayBody = SolidColor(Color(0xFF2E2E2E))
-                val grayGlass = SolidColor(Color.Transparent)
-                val grayBorder = SolidColor(Color(0xFF565656))
-                val grayTxt = TextStyle(color = Color(0xFF9E9E9E))
-                fun goldTxtStyle() = TextStyle(brush = Brush.linearGradient(
-                    listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold)))
-                Button(
-                    onClick = {
-                        if (!searching) {
-                            // patch 325: after a ping run with zero alive,
-                            // tapping Search also clears the dead rows
+                        // patch 361: the three staged metal buttons became ONE capsule
+            // with the protocol-pill anatomy — the spring thumb marks the
+            // active stage (Search -> Ping -> Move) and ONLY that stage
+            // responds to taps; no active stage = hidden thumb, taps no-op.
+            val activeStage: String? = when {
+                searching -> "search"
+                myPing -> "ping"
+                searchOn -> "search"
+                pingOn -> "ping"
+                moveOn -> "move"
+                else -> null
+            }
+            val searchLbl = if (searching) stringResource(R.string.searching)
+                else stringResource(R.string.search_free)
+            val pingLbl = if (myPing) stringResource(R.string.stop_ping)
+                else stringResource(R.string.test_ping)
+            KuvaActionPill(
+                slots = listOf(
+                    Triple("search", searchLbl, searching),
+                    Triple("ping", pingLbl, myPing),
+                    Triple("move", stringResource(R.string.transfer_alive), false),
+                ),
+                activeId = activeStage,
+                onTap = { id ->
+                    when (id) {
+                        "search" -> if (searchOn) {
+                            // patch 325: after a dead-end ping run, Search
+                            // also clears the dead rows (unchanged behavior)
                             if (anyPinged && !anyAlive) viewModel.deleteDead()
                             showSources = true
                         }
-                    },
-                    enabled = searchOn || searching,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (searchOn || searching) SearchBtnBodyBrush else grayBody)
-                        .border(2.dp, if (searchOn || searching) shimmerGoldBorder() else grayBorder, RoundedCornerShape(12.dp))
-                        .background(if (searchOn || searching) SearchBtnGlassBrush else grayGlass),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = com.kuva.vpn.ui.theme.Gold,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                ) {
-                    val goldTxt1 = goldTxtStyle()
-                    if (searching) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.searching), style = goldTxt1, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    } else {
-                        Text(stringResource(R.string.search_free), style = if (searchOn || searching) goldTxt1 else grayTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        "ping" -> if (myPing) viewModel.cancelPing()
+                            else if (pingOn) viewModel.testSearchPings()
+                        "move" -> if (moveOn) viewModel.transferToVault()
                     }
-                }
-                Button(
-                    onClick = { if (myPing) viewModel.cancelPing() else viewModel.testSearchPings() },
-                    enabled = pingOn,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (pingOn || myPing) SearchBtnBodyBrush else grayBody)
-                        .border(2.dp, if (pingOn || myPing) shimmerGoldBorder() else grayBorder, RoundedCornerShape(12.dp))
-                        .background(if (pingOn || myPing) SearchBtnGlassBrush else grayGlass),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = com.kuva.vpn.ui.theme.Gold,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                ) {
-                    val goldTxt2 = goldTxtStyle()
-                    if (myPing) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = com.kuva.vpn.ui.theme.Gold)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.stop_ping), style = goldTxt2, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    } else {
-                        Text(stringResource(R.string.test_ping), style = if (pingOn || myPing) goldTxt2 else grayTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                Button(
-                    onClick = viewModel::transferToVault,
-                    enabled = moveOn,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (moveOn) SearchBtnBodyBrush else grayBody)
-                        .border(2.dp, if (moveOn) shimmerGoldBorder() else grayBorder, RoundedCornerShape(12.dp))
-                        .background(if (moveOn) SearchBtnGlassBrush else grayGlass),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = com.kuva.vpn.ui.theme.Gold,
-                    ),
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                ) {
-                    val goldTxt3 = goldTxtStyle()
-                    Text(stringResource(R.string.transfer_alive), style = if (moveOn) goldTxt3 else grayTxt, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
+                },
+            )
 
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxSize()) {
@@ -505,7 +490,7 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     }
                 }
             }
-        } else {
+        } else if (pg == 1) {
             // ================= VAULT PANE =================
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 // ghost style: transparent fill, neon green border — same as search pane (green = test)
@@ -514,7 +499,7 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     // disabled while ANY other run (search / vault / mine) is alive
                     enabled = !searching && (!progress.running || progress.runOwner == "vault"),
                     modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
                         contentColor = com.kuva.vpn.ui.theme.StatusGreen,
@@ -541,7 +526,7 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                 Button(
                     onClick = viewModel::deleteDeadVault,
                     modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
                         contentColor = StatusRed,
@@ -576,6 +561,9 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     SwipeBothWaysRow(
                         onDelete = { viewModel.delete(p.id) },
                         onPing = { viewModel.pingSingle(p.id) },
+                        // 359-b: right-swipe ping OFF here — vault ping runs
+                        // from its button; MyConfigs keeps its swipe
+                        enablePing = false,
                     ) {
                         ConfigRow(
                             profile = p,
@@ -599,6 +587,8 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                 item { Spacer(Modifier.height(16.dp)) }
             }
         }
+        } // 359-a: end page Column
+        } // patch 359: end HorizontalPager page lambda
     }
 
     shareLink?.let { link ->
@@ -660,6 +650,98 @@ private fun shimmerGoldBorder(): Brush {
     return Brush.sweepGradient(colorStops = stops.toTypedArray())
 }
 
+// ---- patch 361: staged action capsule — protocol-pill anatomy ----
+// Track 46dp black@62% + 1dp gold rim; the 38dp green-gradient thumb with a
+// shimmer gold rim slides (spring) onto the ACTIVE stage and only that stage
+// runs. No active stage = thumb hidden, taps are no-ops. The pill body is
+// forced LTR so slot hit-testing and thumb math stay correct in BOTH app
+// languages (a plain Row would mirror in RTL and invert the tap mapping).
+@Composable
+private fun KuvaActionPill(
+    slots: List<Triple<String, String, Boolean>>,
+    activeId: String?,
+    onTap: (String) -> Unit,
+) {
+    val currentOnTap by rememberUpdatedState(onTap)
+    val idx = slots.indexOfFirst { it.first == activeId }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .border(1.dp, com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f),
+                    RoundedCornerShape(50))
+                .pointerInput(slots) {
+                    detectTapGestures { pos ->
+                        val w = size.width.toFloat()
+                        val slotW = w / slots.size
+                        val hit = (pos.x / slotW).toInt().coerceIn(0, slots.size - 1)
+                        currentOnTap(slots[hit].first)
+                    }
+                },
+        ) {
+            val slotW = maxWidth / slots.size.toFloat()
+            if (idx >= 0) {
+                val pos by animateDpAsState(
+                    targetValue = slotW * idx.toFloat(),
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "kuvaActionThumb",
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = 4.dp + pos)
+                        .size(width = slotW - 8.dp, height = 38.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.verticalGradient(listOf(
+                                com.kuva.vpn.ui.theme.ForestGreenSoft,
+                                com.kuva.vpn.ui.theme.ForestGreen,
+                                com.kuva.vpn.ui.theme.ForestGreenDeep,
+                            ))
+                        )
+                        .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50)),
+                )
+            }
+            Row(Modifier.fillMaxSize()) {
+                slots.forEach { (id, label, running) ->
+                    // 361-b: spinner is centered OVER the label (overlay) so
+                    // the running state never widens the slot or wraps text
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val active = id == activeId
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (active) com.kuva.vpn.ui.theme.GoldLight
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                    .copy(alpha = 0.45f),
+                            maxLines = 1,
+                        )
+                        if (running) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(30.dp), strokeWidth = 2.dp,
+                                color = com.kuva.vpn.ui.theme.Gold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SearchRow(profile: Profile) {
     Card(
@@ -714,6 +796,9 @@ private fun SearchRow(profile: Profile) {
 fun SwipeBothWaysRow(
     onDelete: () -> Unit,
     onPing: () -> Unit,
+    // 359-b: vault pane in FreeConfigs must NOT offer the right-swipe ping
+    // (ping there runs from the buttons); MyConfigs keeps the default true
+    enablePing: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -732,11 +817,11 @@ fun SwipeBothWaysRow(
             ActionIcon(R.drawable.ic_action_delete)
             Spacer(Modifier.width(24.dp))
         }
-        // green ping hint, visible while dragging right
+        // green ping hint, visible while dragging right (only when enabled)
         Box(
             Modifier
                 .matchParentSize()
-                .alpha(if (offsetX > 0f) 1f else 0f)
+                .alpha(if (enablePing && offsetX > 0f) 1f else 0f)
                 .background(com.kuva.vpn.ui.theme.StatusGreen.copy(alpha = 0.25f)),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -747,16 +832,50 @@ fun SwipeBothWaysRow(
         Box(
             Modifier
                 .offset { IntOffset(x = offsetX.roundToInt(), y = 0) }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
+                .pointerInput(enablePing) {
+                    if (enablePing) {
+                        // full both-ways swipe (MyConfigs + any future caller)
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (offsetX < -threshold) onDelete()
+                                else if (offsetX > threshold) onPing()
+                                offsetX = 0f
+                            },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            offsetX += dragAmount
+                        }
+                    } else {
+                        // 359-d: LEFT-ONLY delete swipe. Rightward drags are
+                        // never consumed, so the parent HorizontalPager keeps
+                        // receiving them and the swipe goes to the other tab —
+                        // the row itself stays perfectly still.
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = true)
+                            val slop = viewConfiguration.touchSlop
+                            var dragging = false
+                            var totalX = 0f
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: break
+                                if (!change.pressed) break
+                                if (change.isConsumed) {
+                                    // pager (or scroll) took over — stand down
+                                    dragging = false
+                                    totalX = 0f
+                                    continue
+                                }
+                                val dx = change.positionChange().x
+                                totalX += dx
+                                if (!dragging && totalX < -slop) dragging = true
+                                if (dragging && dx < 0f) {
+                                    change.consume()
+                                    offsetX += dx
+                                }
+                            }
                             if (offsetX < -threshold) onDelete()
-                            else if (offsetX > threshold) onPing()
                             offsetX = 0f
-                        },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        offsetX += dragAmount
+                        }
                     }
                 },
         ) {
@@ -997,6 +1116,33 @@ fun ActionIcon(resId: Int) {
         contentDescription = null,
         modifier = Modifier.size(26.dp),
     )
+}
+
+/** 359-b: indicator animates smoothly toward the TARGET page as soon as a
+ *  drag/tap starts. The previous finger-following version read the raw
+ *  currentPageOffsetFraction, whose sign flips at the halfway snap — dragging
+ *  vault→search moved the bar RIGHT and then it jumped under Search. Keying
+ *  the tween on targetPage is direction-symmetric and jump-free. */
+@Composable
+private fun Modifier.tabIndicatorOffsetDrag(
+    tabPositions: List<TabPosition>,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+): Modifier = composed {
+    val tgt = pagerState.targetPage.coerceIn(0, tabPositions.lastIndex)
+    val pos by animateDpAsState(
+        targetValue = tabPositions[tgt].left,
+        animationSpec = tween(250, easing = FastOutSlowInEasing),
+        label = "tabDragOffset",
+    )
+    val w by animateDpAsState(
+        targetValue = tabPositions[tgt].width,
+        animationSpec = tween(250, easing = FastOutSlowInEasing),
+        label = "tabDragWidth",
+    )
+    this
+        .wrapContentSize(Alignment.BottomStart)
+        .offset(x = pos)
+        .width(w)
 }
 
 /** Material3 in this BOM lacks Modifier.tabIndicatorOffset as an extension;

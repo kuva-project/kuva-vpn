@@ -2,6 +2,57 @@
 
 All notable changes to KUVAVpn are documented here.
 
+## v1.3.0 — 2026-12-03
+
+### Added
+- **WireGuard transport in Kuva Swift**: the Swift engine now offers three
+  transports on a capsule switch at the top of the Psiphon card —
+  **MASQUE** (default), **WireGuard** (WARP key + WG tunnel) and **Gool**
+  (WireGuard identity carried inside parallel MASQUE flows, WARP ← MASQUE).
+  Transport changes restart the live engine in place.
+- **Psiphon compatibility per transport**: chain mode works with every
+  transport; reverse mode stays MASQUE/Gool-only (WireGuard reverse is
+  locked with an inline note) — matching the Aether core's real rules.
+- **Transport-aware conditional settings**: HTTP/3, ClientHello fragment
+  and MASQUE SNI rows appear for MASQUE only; a numeric keepalive row and
+  the scan/noize rows are shared across transports.
+- **Drag between the free-config tabs**: horizontal swipes switch the
+  Search/Vault panes like pages; swiping right on vault rows is freed for
+  the ping gesture (search tab keeps its two-way swipe).
+- **Native-crash evidence in Bug Report**: the report zip now includes
+  `logcat_crash.txt` — fatal signals, tombstone context and app-tagged
+  lines recovered from the system log buffer, so SIGSEGV crashes inside
+  the bundled cores can be diagnosed without adb (survives app restart,
+  cleared only by a device reboot).
+- **Organic navigation bar**: a soft rounded pocket glides (silky
+  400 ms ease-out) under the active tab above a low body line — no ripple
+  flash, icon sizes animate in the same motion, the gesture-inset strip
+  stays transparent so content scrolls visibly beneath the bar.
+- **Capsule action language**: the staged Search → Ping → Move-to-pool
+  buttons became one capsule whose thumb marks the active step (only the
+  step under the thumb responds); vault buttons and the My-Configs
+  add/import row use the same rounded-capsule shape.
+
+### Changed
+- **Faster pings**: 16 parallel relay workers, lower per-probe cap and
+  live per-row delivery in subs, vault and search lists.
+- **Fresh bundled geoip/geosite databases** (in-app updater sources
+  refreshed as well).
+- **Engine-aware status label**: the label under the power button reads
+  «متصل · ایکس ری» on the Xray engine and the transport label on Kuva
+  Swift; the route label reads «وارپ (وایرگارد)» with the flow direction.
+- **My Configs header memory**: open/closed state of subscription and
+  manual-section headers now survives tab switches; it resets only when
+  the app process fully closes (subscriptions default closed, manual
+  default open — unchanged).
+
+### Fixed
+- **Free-config tab drag conflicts**: vault rows no longer move or ping
+  while swiping right between tabs; the orange tab indicator glides in
+  the correct direction on both sides.
+- **Searching label overflow**: the running-state spinner is centered
+  over the short label («در حال جستجو» / "Searching") inside the capsule.
+
 ## v1.2.6 — 2026-11-19
 
 ### Added

@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -74,13 +75,12 @@ class ConfigTester @Inject constructor(
      *  1) raw TCP reachability — fully parallel socket connects with a 1.5 s
      *     cap; every dead server fails fast instead of burning the core's
      *     multi-second timeout each;
-     *  2) real relay delay through the core — SERIALIZED (the native call
-     *     shares one test port), but only for the configs that passed
-     *     stage 1, and each costs ~100-300 ms.
+     *  2) real relay delay through the core — PARALLEL (16 workers on
+     *     distinct test ports), only for the configs that passed stage 1;
+     *     results stream to the caller row-by-row as they land (patch 355).
      */
     suspend fun testPingBatch(
         profiles: List<Profile>,
-        concurrency: Int = 16,
         shouldCancel: (() -> Boolean)? = null,
         onResult: suspend (Long, Int) -> Unit,
     ) = coroutineScope {
@@ -100,7 +100,7 @@ class ConfigTester @Inject constructor(
         // 2 s still leaves a wide margin); a leaked native call dies on its
         // own shortly after and the port is free again by the next round.
         val alive = profiles.filter { p -> verdicts.any { it.first == p.id && it.second } }
-        alive.chunked(12).forEach { chunk ->
+        alive.chunked(16).forEach { chunk ->
             // cooperative cancellation between chunks: stopped ping leaves
             // the not-yet-tested rows untested (pingMs stays null)
             if (shouldCancel?.invoke() == true) return@forEach
@@ -109,24 +109,41 @@ class ConfigTester @Inject constructor(
             // awaitAll: onResult mutates non-thread-safe state in the callers
             // (LinkedHashMap batch buffer + counters) — calling it from 12 IO
             // threads at once crashed with ConcurrentModificationException
-            val results = chunk.mapIndexed { i, p ->
+            // patch 355: LIVE per-row delivery. Workers stream each finished
+            // measurement into a Channel; ONE collector coroutine drains it and
+            // calls onResult sequentially — the UI updates row-by-row the
+            // moment a result lands instead of waiting for the whole chunk
+            // awaitAll, while keeping the single-threaded delivery the
+            // callers' non-thread-safe state requires (concurrent onResult
+            // calls once crashed with ConcurrentModificationException).
+            val chan = Channel<Pair<Long, Int>>(Channel.UNLIMITED)
+            val jobs = chunk.mapIndexed { i, p ->
                 async(Dispatchers.IO) {
                     // port = slot index: guaranteed distinct within the chunk
                     val port = TEST_SOCKS_PORT + i
-                    p.id to relayPingBounded(p, port)
+                    chan.send(p.id to relayPingBounded(p, port))
                 }
-            }.awaitAll()
-            results.forEach { (id, ms) -> onResult(id, ms) }
+            }
+            val collector = launch {
+                for (r in chan) onResult(r.first, r.second)
+            }
+            jobs.forEach { it.await() }
+            chan.close()
+            collector.join()
         }
     }
 
-    /** Relay delay with a hard 2s cap. @return ms, or -1 if unreachable. */
+    // patch 355: cap 2s -> 1.5s. A healthy relay answers well under 300 ms;
+    // the old 2 s only let every DEAD relay burn the full window. 1.5 s keeps
+    // a wide margin over even the slowest healthy relay and cuts worst-case
+    // batch time ~25%.
+    /** Relay delay with a hard 1.5s cap. @return ms, or -1 if unreachable. */
     private suspend fun relayPingBounded(p: Profile, port: Int): Int {
-        val ms = kotlinx.coroutines.withTimeoutOrNull(2000) {
+        val ms = kotlinx.coroutines.withTimeoutOrNull(1500) {
             val cfg = XrayConfigBuilder.buildTestConfig(p, port)
             xray.measureOutboundDelay(cfg, XrayCoreManager.TEST_URL).toInt()
         } ?: return -1
-        return if (ms in 1..1999) ms else -1
+        return if (ms in 1..1499) ms else -1
     }
 
     /** Raw TCP connect probe: is the server port open within 1.2 s? */

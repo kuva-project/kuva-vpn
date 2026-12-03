@@ -17,11 +17,12 @@ import javax.inject.Singleton
  * Bundled + updatable geo databases (geoip.dat / geosite.dat) used by the core
  * for routing rules like "geosite:ir -> direct".
  *
- * Bundled copies ship gzipped in assets (geoip.dat.gz / geosite.dat.gz) from
- * Loyalsoldier/v2ray-rules-dat — the same source the v2rayNG community uses as
- * the standard replacement for the stock v2fly files. The user can pull a
- * newer release at any time (GitHub API, sha256 verified, atomic install) and
- * the new databases take effect on the next core start.
+ * Bundled copies ship in assets (geoip.dat / geosite.dat) from
+ * FDeghy/Iran-v2ray-rules — the Iran-focused database (precise IR ranges +
+ * full CATEGORY-IR domain list, what our Iran-bypass routing actually needs).
+ * The user can pull a newer release from ANY selectable source at any time
+ * (GitHub API, sha256 verified, atomic install); new files take effect on the
+ * next core start.
  */
 @Singleton
 class GeoUpdater @Inject constructor() {
@@ -29,11 +30,12 @@ class GeoUpdater @Inject constructor() {
     companion object {
         /** Selectable geo asset sources — full .dat builds with sha256sums. */
         val SOURCES = listOf(
+            "FDeghy/Iran-v2ray-rules",
             "Loyalsoldier/v2ray-rules-dat",
             "Chocolate4U/Iran-v2ray-rules",
             "runetfreedom/russia-v2ray-rules-dat",
         )
-        const val DEFAULT_SOURCE = "Chocolate4U/Iran-v2ray-rules"
+        const val DEFAULT_SOURCE = "FDeghy/Iran-v2ray-rules"
 
         /** releaseUrl("Chocolate4U/Iran-v2ray-rules") -> GitHub API latest URL. */
         fun releaseUrl(source: String): String =
@@ -41,6 +43,9 @@ class GeoUpdater @Inject constructor() {
 
         private const val TAG = "GeoUpdater"
         private val FILE_NAMES = listOf("geoip.dat", "geosite.dat")
+
+        /** Geo generation bundled with THIS build (FDeghy release 202612012301). */
+        private const val BUNDLED_TAG = "FDeghy/Iran-v2ray-rules bundled 202612012301"
 
         /** Marker written after a successful download-based update. */
         fun markerFile(ctx: Context): File = File(ctx.filesDir, "geo_asset_version.txt")
@@ -95,11 +100,21 @@ class GeoUpdater @Inject constructor() {
         ""
     }.getOrDefault("")
 
-    /** Extract the bundled geo assets (gzipped or raw) into filesDir. */
+    /**
+     * Seed filesDir with the geo databases bundled in THIS app build.
+     *
+     * patch 356-a migration: older installs already carry the previous
+     * bundled files, and "extract only when missing" would keep them forever.
+     * A seed-tag marker tracks which bundled generation was last extracted:
+     * overwrite when the tag differs (this source switch, or any future
+     * bundled refresh). A user's manual geo update (marker file) is NEVER
+     * clobbered.
+     */
     fun extractBundled(ctx: Context) {
+        if (markerFile(ctx).exists()) return  // keep user's manual updates
+        val seed = File(ctx.filesDir, "geo_bundled_seed.txt")
+        if (seed.exists() && seed.readText().trim() == BUNDLED_TAG) return
         FILE_NAMES.forEach { name ->
-            val f = File(ctx.filesDir, name)
-            if (f.exists()) return@forEach  // keep downloaded updates
             val gz = "$name.gz"
             val assetName = if (runCatching {
                     ctx.assets.list("").orEmpty().contains(gz)
@@ -107,13 +122,19 @@ class GeoUpdater @Inject constructor() {
             ctx.assets.open(assetName).use { input ->
                 if (assetName.endsWith(".gz")) {
                     java.util.zip.GZIPInputStream(input).use { gunzip ->
-                        f.outputStream().use { output -> gunzip.copyTo(output) }
+                        java.io.File(ctx.filesDir, name).outputStream().use { output ->
+                            gunzip.copyTo(output)
+                        }
                     }
                 } else {
-                    f.outputStream().use { output -> input.copyTo(output) }
+                    java.io.File(ctx.filesDir, name).outputStream().use { output ->
+                        input.copyTo(output)
+                    }
                 }
             }
         }
+        seed.writeText(BUNDLED_TAG)
+        Log.i(TAG, "bundled geo databases seeded: $BUNDLED_TAG")
     }
 
     /**

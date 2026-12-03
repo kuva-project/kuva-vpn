@@ -116,6 +116,8 @@ class SettingsViewModel @Inject constructor(
     fun setSwiftFragment(b: Boolean) = viewModelScope.launch { repo.setSwiftFragment(b) }
     fun setSwiftNoize(b: Boolean) = viewModelScope.launch { repo.setSwiftNoize(b) }
     fun setSwiftSni(v: String) = viewModelScope.launch { repo.setSwiftSni(v) }
+    // patch 357: wireguard persistent keepalive (wg + gool only)
+    fun setSwiftKeepalive(sec: Int) = viewModelScope.launch { repo.setSwiftKeepalive(sec) }
 
     fun setSwiftPsiphonCountry(cc: String) =
         viewModelScope.launch { repo.setSwiftPsiphonCountry(cc) }

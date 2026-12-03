@@ -57,7 +57,7 @@ data class AppSettings(
     val engineMode: String = "swift",  // patch 244: Kuva Swift is the default engine
     val swiftH3: Boolean = false,      // HTTP/3 (QUIC) transport for Swift
     val swiftScan: Boolean = true,     // route scan before Swift connect
-    val geoSource: String = "Chocolate4U/Iran-v2ray-rules", // Geo databases repo
+    val geoSource: String = "FDeghy/Iran-v2ray-rules", // Geo databases repo
     val showNotifSpeed: Boolean = false, // up/down speed in the status-bar notification
     val swiftPsiphon: Boolean = false, // psiphon layer on (dashboard switch)
     // patch 217: HOW the psiphon layer rides the MASQUE tunnel when
@@ -75,6 +75,11 @@ data class AppSettings(
     val swiftNoize: Boolean = false,
     // custom MASQUE SNI; "" = the core's own default (www.cloudflare.com)
     val swiftSni: String = "",
+    // patch 357: swift transport — "masque" (default), "wireguard" (direct
+    // WARP over UDP) or "gool" (wireguard carried inside masque)
+    val swiftTransport: String = "masque",
+    // patch 357: wireguard persistent keepalive seconds (wg + gool only)
+    val swiftKeepalive: Int = 5,
 ) {
     fun effectiveDnsServers(): List<String> = when (dnsProvider) {
         "cloudflare" -> listOf("1.1.1.1", "1.0.0.1")
@@ -130,6 +135,8 @@ class SettingsRepository @Inject constructor(
         val swiftFragment = booleanPreferencesKey("swift_fragment")
         val swiftNoize = booleanPreferencesKey("swift_noize")
         val swiftSni = stringPreferencesKey("swift_sni")
+        // patch 357: wireguard keepalive (transport is session state — 357-f)
+        val swiftKeepalive = intPreferencesKey("swift_keepalive")
         // patch 264: tombstones of dead free-config servers (search memory)
         val deadServers = stringSetPreferencesKey("dead_server_identities")
     }
@@ -145,10 +152,14 @@ class SettingsRepository @Inject constructor(
     private val runtimeEngine = kotlinx.coroutines.flow.MutableStateFlow("swift")
     private val runtimePsiphon = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val runtimePsiphonCountry = kotlinx.coroutines.flow.MutableStateFlow("")
+    // patch 357-f: swift transport is per-session runtime state; every app
+    // start boots on MASQUE (the safe default) instead of the last choice
+    private val runtimeTransport = kotlinx.coroutines.flow.MutableStateFlow("masque")
 
     val settings: Flow<AppSettings> = kotlinx.coroutines.flow.combine(
         context.dataStore.data, runtimeEngine, runtimePsiphon, runtimePsiphonCountry,
-    ) { p, engine, psi, psiCc ->
+        runtimeTransport,
+    ) { p, engine, psi, psiCc, transport ->
         AppSettings(
             themeMode = p[Keys.theme] ?: "system",
             brandTheme = p[Keys.brandTheme] ?: "default",
@@ -177,7 +188,7 @@ class SettingsRepository @Inject constructor(
             engineMode = engine,  // patch 254: runtime session state
             swiftH3 = p[Keys.swiftH3] ?: false,
             swiftScan = p[Keys.swiftScan] ?: true,
-            geoSource = p[Keys.geoSource] ?: "Chocolate4U/Iran-v2ray-rules",
+            geoSource = p[Keys.geoSource] ?: "FDeghy/Iran-v2ray-rules",
             showNotifSpeed = p[Keys.showNotifSpeed] ?: false,
             swiftPsiphon = psi,  // patch 254: runtime session state
             swiftPsiphonMode = p[Keys.swiftPsiphonMode] ?: "chain",
@@ -185,6 +196,10 @@ class SettingsRepository @Inject constructor(
             swiftFragment = p[Keys.swiftFragment] ?: false,
             swiftNoize = p[Keys.swiftNoize] ?: false,
             swiftSni = p[Keys.swiftSni] ?: "",
+            // patch 357-f: session state — ALWAYS masque on a fresh start
+            // (same pattern as engine/psiphon, patch 254)
+            swiftTransport = runtimeTransport.value,
+            swiftKeepalive = p[Keys.swiftKeepalive] ?: 5,
         )
     }
 
@@ -255,6 +270,23 @@ class SettingsRepository @Inject constructor(
     suspend fun setSwiftFragment(b: Boolean) = context.dataStore.edit { it[Keys.swiftFragment] = b }
     suspend fun setSwiftNoize(b: Boolean) = context.dataStore.edit { it[Keys.swiftNoize] = b }
     suspend fun setSwiftSni(v: String) = context.dataStore.edit { it[Keys.swiftSni] = sniSafe(v) }
+
+    /**
+     * patch 357: swift transport selector. Whitelist-guarded — anything
+     * unknown falls back to masque, the long-standing default, so a corrupt
+     * write can never leave the core without a transport flag.
+     */
+    // patch 357-f: session-scoped — mutates runtime state, nothing persisted
+    suspend fun setSwiftTransport(t: String) {
+        runtimeTransport.value = when (t) {
+            "wireguard", "gool" -> t
+            else -> "masque"
+        }
+    }
+
+    /** patch 357: wireguard persistent keepalive, seconds (wg + gool only). */
+    suspend fun setSwiftKeepalive(sec: Int) =
+        context.dataStore.edit { it[Keys.swiftKeepalive] = sec.coerceIn(2, 60) }
     suspend fun setGeoSource(src: String) = context.dataStore.edit { it[Keys.geoSource] = src }
     suspend fun setShowNotifSpeed(b: Boolean) = context.dataStore.edit { it[Keys.showNotifSpeed] = b }
     suspend fun setStatsEnabled(b: Boolean) = context.dataStore.edit { it[Keys.stats] = b }

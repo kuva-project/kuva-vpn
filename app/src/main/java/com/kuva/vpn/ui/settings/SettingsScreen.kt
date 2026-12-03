@@ -116,7 +116,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     var showResetConfirm by remember { mutableStateOf(false) }
     var showGeoInfo by remember { mutableStateOf(false) }
     var geoSourcePick by remember { mutableStateOf("") }
-    var showPsiphonModePick by remember { mutableStateOf(false) }
     var showSwiftLog by remember { mutableStateOf(false) }
     var swiftLog by remember { mutableStateOf<String?>(null) }
     var showXrayLog by remember { mutableStateOf(false) }
@@ -300,7 +299,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 stringResource(R.string.swift_fragment_desc),
                 s.swiftFragment,
                 viewModel::setSwiftFragment,
-                enabled = s.engineMode == "swift",
+                // patch 357: fragment is a MASQUE ClientHello control —
+                // meaningless on wireguard/gool, so it dims there too
+                enabled = s.engineMode == "swift" && s.swiftTransport == "masque",
             )
             SwitchRow(
                 stringResource(R.string.swift_noize),
@@ -318,22 +319,24 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 stringResource(R.string.swift_h3_desc),
                 s.swiftH3,
                 viewModel::setSwiftH3,
-                enabled = s.engineMode == "swift",
+                // patch 357-f: h2/h3 drive the masque hop of MASQUE *and*
+                // GOOL (the outer hop reads the same env) — dim on wg only
+                enabled = s.engineMode == "swift" && s.swiftTransport != "wireguard",
             )
             ValueRow(
                 title = stringResource(R.string.swift_sni),
                 value = s.swiftSni.ifBlank { stringResource(R.string.swift_sni_default) },
+                // patch 357: masque handshake SNI — dim on wg/gool
+                enabled = s.engineMode == "swift" && s.swiftTransport == "masque",
                 onClick = { showSniEdit = true },
             )
-            // psiphon chain direction (patch 217): how the psiphon layer
-            // rides the MASQUE tunnel when the dashboard switch is on
+            // patch 357: wireguard persistent keepalive — numeric row like
+            // socks port/MTU, only meaningful for wg/gool
             ValueRow(
-                title = stringResource(R.string.swift_psiphon_mode),
-                value = if (s.swiftPsiphonMode == "reverse")
-                    stringResource(R.string.psiphon_mode_reverse)
-                else
-                    stringResource(R.string.psiphon_mode_chain),
-                onClick = { showPsiphonModePick = true },
+                title = stringResource(R.string.swift_keepalive),
+                value = s.swiftKeepalive.toString(),
+                enabled = s.engineMode == "swift" && s.swiftTransport != "masque",
+                onClick = { editing = NumField.KEEPALIVE },
             )
         }
 
@@ -428,7 +431,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-            ValueRow(stringResource(R.string.privacy), "") { showPrivacy = true }
+            ValueRow(stringResource(R.string.privacy), "", onClick = { showPrivacy = true })
             // license line, same linear format as the Kuva Swift
             // attribution below (no clickable row needed)
             Text(
@@ -444,7 +447,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             ValueRow(stringResource(R.string.version), com.kuva.vpn.BuildConfig.VERSION_NAME, onClick = {})
-            ValueRow(stringResource(R.string.telegram_channel), "@kuvaproject", {
+            ValueRow(stringResource(R.string.telegram_channel), "@kuvaproject", onClick = {
                 runCatching {
                     context.startActivity(
                         android.content.Intent(
@@ -454,7 +457,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     )
                 }
             })
-            ValueRow(stringResource(R.string.github_repo), "github.com/kuva-project/kuva-vpn", {
+            ValueRow(stringResource(R.string.github_repo), "github.com/kuva-project/kuva-vpn", onClick = {
                 runCatching {
                     context.startActivity(
                         android.content.Intent(
@@ -464,10 +467,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     )
                 }
             })
-            ValueRow(stringResource(R.string.view_logs), "", {
+            ValueRow(stringResource(R.string.view_logs), "", onClick = {
                 showLogPicker = true
             })
-            ValueRow(stringResource(R.string.bug_report), "", {
+            ValueRow(stringResource(R.string.bug_report), "", onClick = {
                 val ok = buildAndShareBugReport(context)
                 if (!ok) {
                     android.widget.Toast.makeText(
@@ -649,6 +652,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             NumField.SPEED_LIMIT -> PreferenceRow(
                 stringResource(R.string.speed_test_limit), s.speedTestLimitMB, 1..500, R.string.fmt_val_mb,
             )
+            // patch 357: wireguard keepalive, seconds 2..60 (aether --keepalive)
+            NumField.KEEPALIVE -> PreferenceRow(
+                stringResource(R.string.swift_keepalive), s.swiftKeepalive, 2..60, R.string.fmt_val_sec,
+            )
         }
         NumberEditDialog(
             title = row.title,
@@ -662,53 +669,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                     NumField.MTU -> viewModel.setMtu(it)
                     NumField.SOCKS_PORT -> viewModel.setSocksPort(it)
                     NumField.SPEED_LIMIT -> viewModel.setSpeedLimit(it)
+                    NumField.KEEPALIVE -> viewModel.setSwiftKeepalive(it)
                 }
             },
             onDismiss = { editing = null },
-        )
-    }
-    if (showPsiphonModePick) {
-        AlertDialog(
-            onDismissRequest = { showPsiphonModePick = false },
-            title = { Text(stringResource(R.string.swift_psiphon_mode)) },
-            text = {
-                Column {
-                    listOf(
-                        "chain" to stringResource(R.string.psiphon_mode_chain),
-                        "reverse" to stringResource(R.string.psiphon_mode_reverse),
-                    ).forEach { (mode, label) ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showPsiphonModePick = false; viewModel.setSwiftPsiphonMode(mode) }
-                                .padding(vertical = 6.dp),
-                        ) {
-                            RadioButton(
-                                selected = s.swiftPsiphonMode == mode,
-                                onClick = { showPsiphonModePick = false; viewModel.setSwiftPsiphonMode(mode) },
-                                colors = RadioButtonDefaults.colors(selectedColor = com.kuva.vpn.ui.theme.Gold),
-                            )
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                    Text(
-                        stringResource(
-                            if (s.swiftPsiphonMode == "reverse") R.string.psiphon_mode_reverse_desc
-                            else R.string.psiphon_mode_chain_desc
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showPsiphonModePick = false }) {
-                    Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold)
-                }
-            },
         )
     }
     if (showSniEdit) {
@@ -724,7 +688,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 }
 
 /** Identifies which numeric setting is being edited. */
-private enum class NumField { TIMEOUT, RETRY, MTU, SOCKS_PORT, SPEED_LIMIT }
+private enum class NumField { TIMEOUT, RETRY, MTU, SOCKS_PORT, SPEED_LIMIT, KEEPALIVE }
 
 /** Small holder for the dialog config. */
 private data class PreferenceRow(val title: String, val value: Int, val range: IntRange, val unitRes: Int)
@@ -1176,11 +1140,22 @@ private fun SwitchRow(
 }
 
 @Composable
-private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
+private fun ValueRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+    // patch 357: dim rows that do not apply to the active transport;
+    // ALWAYS pass this named (enabled = ...) — trailing lambda binds to the
+    // LAST parameter, so onClick must stay last for old call sites
+    enabled: Boolean = true,
+) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            // patch 365: dim rows whose condition doesn't apply (keepalive
+            // on MASQUE, SNI on wg/gool, ...) — same 0.45 as SwitchRow
+            .alpha(if (enabled) 1f else 0.45f)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -1210,6 +1185,43 @@ private fun ValueRow(title: String, value: String, onClick: () -> Unit) {
  * the app itself — the user picks the destination and sees what is sent.
  * Logs are trimmed to their last 400 KB so the zip stays small.
  */
+/**
+ * Reads the recent system log buffer and extracts lines related to a crash
+ * of this app. Native fatal signals (SIGSEGV/SIGABRT inside libaether.so /
+ * libxray.so) kill the process without ever reaching the Java uncaught-
+ * exception handler, so files/crash/ stays empty in those cases — but the
+ * dying process itself logs "Fatal signal ..." (libc tag) before it dies,
+ * which IS visible to a later launch of the same app. We keep those lines
+ * plus ~60 lines of surrounding context (Java FATAL EXCEPTION traces and
+ * everything the app itself logged) and trim the rest. Empty result when
+ * logcat is unavailable or nothing relevant is found.
+ */
+private fun collectNativeCrashLog(context: android.content.Context): String {
+    return runCatching {
+        val pkg = context.packageName
+        val proc = ProcessBuilder("logcat", "-d", "-t", "4000", "-v", "time")
+            .redirectErrorStream(true)
+            .start()
+        val text = proc.inputStream.bufferedReader().readText()
+        proc.waitFor()
+        val lines = text.lines()
+        val keep = BooleanArray(lines.size)
+        val seeds = listOf(pkg, "Fatal signal", "FATAL EXCEPTION", "libc:")
+        lines.forEachIndexed { i, ln ->
+            if (seeds.any { ln.contains(it) }) {
+                // keep the seed line plus the following context window
+                // (covers the whole tombstone backtrace that follows it)
+                val end = minOf(lines.size, i + 61)
+                for (j in i until end) keep[j] = true
+            }
+        }
+        buildString {
+            appendLine("=== logcat crash evidence (filtered, last 4000 lines) ===")
+            lines.forEachIndexed { i, ln -> if (keep[i]) appendLine(ln) }
+        }.toString()
+    }.getOrDefault("")
+}
+
 private fun buildAndShareBugReport(context: android.content.Context): Boolean {
     return runCatching {
         val outDir = File(context.cacheDir, "exports").apply { mkdirs() }
@@ -1249,6 +1261,10 @@ private fun buildAndShareBugReport(context: android.content.Context): Boolean {
                 ?.let { put("swift.log", it.readText()) }
             File(context.cacheDir, "logs/xray.log").takeIf { it.exists() }
                 ?.let { put("xray.log", it.readText()) }
+            // native-crash evidence recovered from the system log buffer
+            // ("Fatal signal" lines are logged by the dying process itself
+            // and survive a restart — see collectNativeCrashLog doc)
+            put("logcat_crash.txt", collectNativeCrashLog(context))
             // persisted uncaught-exception logs (written by the crash handler
             // in KuvaApplication) — newest first, max 3 files
             File(context.filesDir, "crash").listFiles()

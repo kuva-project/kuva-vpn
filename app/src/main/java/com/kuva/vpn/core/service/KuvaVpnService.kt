@@ -387,6 +387,8 @@ class KuvaVpnService : VpnService() {
                 psiphon = s.swiftPsiphon,
                 psiphonMode = s.swiftPsiphonMode,
                 psiphonRegion = s.swiftPsiphonCountry,
+                transport = s.swiftTransport,
+                keepalive = s.swiftKeepalive,
             )
         ) {
             connectionRepo.setState(ConnectionState.Error("swift core failed to start"))
@@ -540,7 +542,18 @@ class KuvaVpnService : VpnService() {
         // Reverse keeps the plain validated+warp gate: validation cannot
         // happen before psiphon carries the tunnel there.
         val chainMode = s.swiftPsiphon && s.swiftPsiphonMode == "chain"
-        val holdMs = if (s.swiftPsiphon) 90_000L else 30_000L
+        // patch 357-e: wg/gool start with a full gateway scan (120 s budget,
+        // prober log line) and only validate after it — the old 30 s gate
+        // killed every attempt mid-scan (user log 2026-12-02: three
+        // "network changed" restarts, none reaching validation). Their
+        // window now matches the scan budget; masque keeps 30 s because
+        // its cached-identity path connects in seconds.
+        val swiftTransport = s.swiftTransport
+        val holdMs = when {
+            s.swiftPsiphon -> 90_000L
+            swiftTransport != "masque" -> 125_000L
+            else -> 30_000L
+        }
         while (true) {
             // user tapped the connect button again during the (up to ~2 min)
             // handshake/scan: disconnect() already tore everything down and

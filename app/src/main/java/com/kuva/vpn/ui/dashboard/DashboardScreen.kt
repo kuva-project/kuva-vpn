@@ -7,6 +7,8 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
@@ -81,10 +83,13 @@ import com.kuva.vpn.ui.theme.StatusGray
 import com.kuva.vpn.ui.theme.StatusGreen
 import com.kuva.vpn.ui.theme.StatusOrange
 import com.kuva.vpn.ui.theme.StatusRed
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -116,6 +121,8 @@ fun DashboardScreen(
     val swiftPsiphon by viewModel.swiftPsiphon.collectAsStateWithLifecycle()
     val swiftPsiphonCountry by viewModel.swiftPsiphonCountry.collectAsStateWithLifecycle()
     val swiftPsiphonMode by viewModel.swiftPsiphonMode.collectAsStateWithLifecycle()
+    // patch 357: swift transport (masque / wireguard / gool)
+    val swiftTransport by viewModel.swiftTransport.collectAsStateWithLifecycle()
 
     // back on the dashboard opens the exit popup: Exit / Keep in background / Cancel
     var showExitDialog by remember { mutableStateOf(false) }
@@ -441,9 +448,20 @@ fun DashboardScreen(
         }
 
         Spacer(Modifier.height(16.dp))
+        // patch 357: transport change crossfades the status line, and the
+        // connected label names the active transport. The power button and
+        // its colours are untouched.
+        androidx.compose.animation.Crossfade(targetState = swiftTransport, label = "statusX") { _ ->
+        // 358-e: when the XRAY engine is active, the connected label names
+        // the engine (متصل · ایکس ری) instead of the transport — the
+        // transport pill lives inside the Swift card and doesn't apply to Xray
+        val statusEngine = viewModel.engineMode.collectAsState().value
         Text(
             text = when (state) {
-                is ConnectionState.Connected -> stringResource(R.string.state_connected)
+                is ConnectionState.Connected ->
+                    stringResource(R.string.state_connected) + " · " +
+                        if (statusEngine == "swift") transportLabel(swiftTransport, isFa)
+                        else stringResource(R.string.engine_xray)
                 is ConnectionState.Connecting -> stringResource(R.string.state_connecting)
                 is ConnectionState.SwiftConnecting -> stringResource(R.string.state_swift_scanning)
                 is ConnectionState.Disconnecting -> stringResource(R.string.state_disconnecting)
@@ -459,6 +477,7 @@ fun DashboardScreen(
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
+        }
         if (state is ConnectionState.Error) {
             Text(
                 (state as ConnectionState.Error).message,
@@ -494,63 +513,27 @@ fun DashboardScreen(
             }
         }
 
-        // ---------- engine switch: labels + sliding toggle ----------
-        // LTR so Xray Core is always LEFT and Kuva Swift always RIGHT,
-        // even on Persian (RTL) layout
+        // ---------- engine selector (patch 358): generic KuvaPill ----------
+        // Same capsule component as the transport pill — one visual language
+        // for every multi-state choice. LTR lock keeps Xray LEFT / Swift
+        // RIGHT in every language, same rule as before.
         val engineMode = viewModel.engineMode.collectAsState().value
-        // patch 335: active engine title gets the gold gradient (brand)
-        // patch 344 (combo 1+2): THREE-stop depth gradient (light top -> metal
-        // mid -> dark bottom = real metal look) + a soft dark shadow under the
-        // glyphs, so the active label stays crisp and readable even in the
-        // low-saturation silver/blue theme. Tokens resolve per active theme:
-        // default = gold family, blue_silver = silver family. No new colors.
-        val engineGold = TextStyle(
-            brush = Brush.verticalGradient(listOf(
-                com.kuva.vpn.ui.theme.GoldLight,
-                com.kuva.vpn.ui.theme.Gold,
-                com.kuva.vpn.ui.theme.GoldDark,
-            )),
-            shadow = Shadow(
-                color = Color.Black.copy(alpha = 0.85f),
-                offset = androidx.compose.ui.geometry.Offset(0f, 2f),
-                blurRadius = 8f,
-            ),
-        )
         Spacer(Modifier.height(14.dp))
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            // 358-a: compact 240dp pill, centered — full-width stretched the
+            // two labels too far apart and overpowered the dashboard
+            Box(
+                Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    stringResource(R.string.engine_xray),
-                    // patch 336: gradient belongs in `style` (TextStyle brush),
-                    // `color` only takes plain Colors — 335 put it in the wrong slot
-                    style = if (engineMode == "xray")
-                        MaterialTheme.typography.titleMedium.copy(brush = engineGold.brush)
-                    else
-                        MaterialTheme.typography.titleMedium,
-                    fontWeight = if (engineMode == "xray") FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = if (engineMode == "xray") Color.Unspecified
-                        // patch 345: inactive label recedes — 45% alpha
-                        // (was full onSurfaceVariant, too close to the
-                        // now-metal+shadow active label in contrast)
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                )
-                EngineSwitch(
-                    swift = engineMode == "swift",
-                    onToggle = { viewModel.setEngineMode(if (engineMode == "swift") "xray" else "swift") },
-                )
-                Text(
-                    stringResource(R.string.engine_swift),
-                    style = if (engineMode == "swift")
-                        MaterialTheme.typography.titleMedium.copy(brush = engineGold.brush)
-                    else
-                        MaterialTheme.typography.titleMedium,
-                    fontWeight = if (engineMode == "swift") FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = if (engineMode == "swift") Color.Unspecified
-                        // patch 345: inactive label recedes (see above)
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                KuvaPill(
+                    slots = listOf(
+                        "xray" to stringResource(R.string.engine_xray),
+                        "swift" to stringResource(R.string.engine_swift),
+                    ),
+                    selected = engineMode,
+                    onPick = { viewModel.setEngineMode(it) },
+                    width = 220.dp,
                 )
             }
         }
@@ -585,7 +568,16 @@ fun DashboardScreen(
                 on = swiftPsiphon,
                 country = swiftPsiphonCountry,
                 isFa = isFa,
+                mode = swiftPsiphonMode,
+                transport = swiftTransport,
+                onPickTransport = { viewModel.setSwiftTransportWithRestart(it) },
                 onToggle = { viewModel.setSwiftPsiphonWithRestart(!swiftPsiphon) },
+                // tap cycles chain <-> reverse (a live connection restarts)
+                onPickMode = {
+                    viewModel.setSwiftPsiphonModeWithRestart(
+                        if (swiftPsiphonMode == "chain") "reverse" else "chain"
+                    )
+                },
                 onPickCountry = { showPsiphonCountrySheet = true },
             )
             Spacer(Modifier.height(10.dp))
@@ -615,9 +607,14 @@ fun DashboardScreen(
         // ---------- active config card ----------
         // Swift mode has no config to show — a dedicated card replaces it
         if (engineMode == "swift") {
-            SwiftCard(psiphonOn = swiftPsiphon, psiphonMode = swiftPsiphonMode, isFa = isFa)
+            SwiftCard(
+                psiphonOn = swiftPsiphon, psiphonMode = swiftPsiphonMode,
+                isFa = isFa, transport = swiftTransport,
+                connectedNow = state is ConnectionState.Connected,
+            )
         } else {
             ConfigCard(
+                title = stringResource(R.string.engine_xray),
                 name = selected?.name,
                 protocol = selected?.protocol?.name,
                 address = selected?.displayAddress,
@@ -827,7 +824,14 @@ private fun StatCard(
 }
 
 @Composable
-private fun SwiftCard(psiphonOn: Boolean, psiphonMode: String, isFa: Boolean) {
+private fun SwiftCard(
+    psiphonOn: Boolean,
+    psiphonMode: String,
+    isFa: Boolean,
+    // patch 357: transport + connection state for the info rows
+    transport: String,
+    connectedNow: Boolean,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -844,26 +848,13 @@ private fun SwiftCard(psiphonOn: Boolean, psiphonMode: String, isFa: Boolean) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(10.dp))
-            InfoRow(stringResource(R.string.swift_row_engine), if (isFa) "ماسک" else "MASQUE")
-            // route label reflects the psiphon state: plain WARP, or
-            // WARP arrow Psiphon when the psiphon layer is on
+            InfoRow(stringResource(R.string.swift_row_engine), transportLabel(transport, isFa))
             InfoRow(
                 stringResource(R.string.swift_row_route),
-                if (isFa) {
-                    // RTL: the arrow points left in Persian, right in English
-                    when {
-                        !psiphonOn -> "وارپ"
-                        psiphonMode == "chain" -> "وارپ ← سایفون"
-                        else -> "سایفون ← وارپ"
-                    }
-                } else {
-                    when {
-                        !psiphonOn -> "WARP"
-                        psiphonMode == "chain" -> "WARP → Psiphon"
-                        else -> "Psiphon → WARP"
-                    }
-                },
+                routeLabel(transport, psiphonOn, psiphonMode, isFa),
             )
+            // 358-e: status row REMOVED — the live status sits under the
+            // power button; keeping it here duplicated the state
         }
     }
 }
@@ -908,61 +899,9 @@ private fun UpdateBanner(progress: Int? = null, onOpenPlay: () -> Unit = {}) {
 }
 
 @Composable
-private fun EngineSwitch(swift: Boolean, onToggle: () -> Unit) {
-    // gestures live across recompositions: always call the LATEST onToggle,
-    // otherwise the closure captures the engine mode of the first frame
-    // and every tap repeats that first decision
-    val currentOnToggle by rememberUpdatedState(onToggle)
-    val transition = animateFloatAsState(
-        targetValue = if (swift) 1f else 0f,
-        animationSpec = tween(220),
-        label = "engineKnob",
-    )
-    val knob = 22.dp
-    // 58 track - 4 left pad - knob - 4 right pad = 28 travel
-    val travel = 28.dp
-    Box(
-        contentAlignment = Alignment.CenterStart,
-        modifier = Modifier
-            .width(58.dp)
-            .height(30.dp)
-            .clip(RoundedCornerShape(50))
-            // patch 337: the engine switch is a two-way selector, not an
-            // on/off — BOTH states stay fully "active": green gradient track,
-            // rotating gold border, gold knob. Only the knob side changes.
-            .background(
-                Brush.verticalGradient(
-                    listOf(com.kuva.vpn.ui.theme.ForestGreenSoft, com.kuva.vpn.ui.theme.ForestGreen, com.kuva.vpn.ui.theme.ForestGreenDeep)
-                )
-            )
-            .border(
-                width = 2.dp,
-                brush = shimmerGoldBorder(),
-                shape = RoundedCornerShape(50),
-            )
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { currentOnToggle() },
-                ) { _, _ -> 0f }   // direction is decided on release: one gesture = one switch
-            }
-            .pointerInput(Unit) {
-                detectTapGestures { currentOnToggle() }
-            },
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = 4.dp + travel * transition.value)
-                .size(knob)
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(listOf(com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))
-                ),
-        )
-    }
-}
-
-@Composable
 private fun ConfigCard(
+    // patch 357: titled card — "Xray Core" header + config name/protocol/address
+    title: String,
     name: String?,
     protocol: String?,
     address: String?,
@@ -977,20 +916,16 @@ private fun ConfigCard(
         shape = RoundedCornerShape(20.dp),
     ) {
         Column(Modifier.padding(18.dp)) {
+            // patch 357: engine title always on top, matching SwiftCard
+            Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.height(4.dp))
             if (name == null) {
-                Text(stringResource(R.string.no_server), fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.no_server_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Text(
-                    name,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 4000),
-                )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
+                InfoRow(stringResource(R.string.config_row_name), name)
                 InfoRow(stringResource(R.string.protocol), protocol ?: "—")
                 InfoRow(stringResource(R.string.address), address ?: "—")
             }
@@ -1104,7 +1039,13 @@ private fun PsiphonCard(
     on: Boolean,
     country: String,
     isFa: Boolean,
+    // patch 357: transport selector state + callbacks — the pill lives at
+    // the top of this card, above the psiphon toggles (layout v2)
+    mode: String,
+    transport: String,
+    onPickTransport: (String) -> Unit,
     onToggle: () -> Unit,
+    onPickMode: () -> Unit,
     onPickCountry: () -> Unit,
 ) {
     Card(
@@ -1114,25 +1055,44 @@ private fun PsiphonCard(
         ),
         shape = RoundedCornerShape(20.dp),
     ) {
-        // two equal halves: the location chip starts at the card's center
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+            // ---- patch 357: three-slot transport pill ----
+            // LTR lock: MASQUE stays LEFT, Gool RIGHT in every language —
+            // same rule as the engine switch row
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                TransportPill(
+                    transport = transport,
+                    onPick = onPickTransport,
+                    reverseLocked = transport == "wireguard" && mode == "reverse",
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            // 357-g: title back INLINE with the toggles (original two-half
+            // layout): "Psiphon  ● Off" right half, country chip left half
+            // 358-c: BOTH psiphon rows share the SAME fixed 112dp title
+            // block, and the status dot sits IMMEDIATELY after it in each
+            // row — so the two dots always share one vertical line,
+            // regardless of title or status-text widths (the old
+            // weighted-spacer layout moved the dot with the On/Off text).
+            // The country chip is untouched: own weighted row at End.
             Row(
-                Modifier.weight(1f),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(R.string.psiphon_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                // on/off sits right after the label with a 3-space gap,
-                // preceded by a small status dot in the same color
-                Spacer(Modifier.width(12.dp))
+                Row(
+                    Modifier.width(112.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.psiphon_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                // 358-o: gap 8 -> 3 — dot + On/Off sit 5dp closer to the
+                // line start (both rows, same shift = dots stay aligned)
+                Spacer(Modifier.width(3.dp))
                 Box(
                     Modifier
                         .size(9.dp)
@@ -1151,21 +1111,224 @@ private fun PsiphonCard(
                         onClick = onToggle,
                     ),
                 )
+                Spacer(Modifier.width(8.dp))
+                // 358-p: chip touch region spans from here to the card's inner
+                // edge (18dp padding from the visible edge); the flag+country
+                // CONTENT is CENTERED inside that span. Touch bounds unchanged;
+                // long country names still marquee.
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clickable(onClick = onPickCountry),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (country.isBlank()) "\uD83C\uDF0D " + stringResource(R.string.psiphon_auto)
+                        else flagOf(country) + " " + psiphonCountryName(country, isFa),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(
+                            iterations = Int.MAX_VALUE, repeatDelayMillis = 4000),
+                    )
+                }
             }
-            // second half begins exactly at the card center — a 3-space
-            // gap inside it pushes the location chip off the midline
+            // reverse-mode row (357-h): same size/color language as the main
+            // row — bodyLarge title, status dot + colored On/Off. Locked
+            // (gray, no tap) on wireguard — the core refuses --psiphon-reverse
+            // with wg (needs_udp_to_warp); chain stays available on EVERY
+            // transport. Dimmed while the psiphon layer is OFF.
+            // 358-f: two distinct dimmed states — wireguard is a REAL lock
+            // («قفل»), psiphon-off is merely inactive: gray + untappable but
+            // still showing the LAST chosen mode (روشن/خاموش)
+            val wgLocked = transport == "wireguard"
+            val reverseLocked = wgLocked || !on
+            val reverseOn = mode == "reverse" && on
+            Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.weight(1f),
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    if (country.isBlank()) "\uD83C\uDF0D " + stringResource(R.string.psiphon_auto)
-                    else flagOf(country) + " " + psiphonCountryName(country, isFa),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable(onClick = onPickCountry),
+                // 358-c: same 112dp title block as the main row -> the dot
+                // lands on the exact same vertical line
+                Row(
+                    Modifier.width(112.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.psiphon_reverse_row),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (reverseLocked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                // 358-o: same 5dp shift toward line start (gap 8 -> 3)
+                Spacer(Modifier.width(3.dp))
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                reverseLocked -> Color(0xFF9E9E9E).copy(alpha = 0.45f)
+                                reverseOn -> Color(0xFF4CAF50)
+                                else -> Color(0xFFE53935)
+                            }
+                        )
+                        // 358-f: dot colors unchanged — gray wins whenever the
+                        // psiphon layer is off or wg-locked
                 )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = when {
+                        wgLocked -> stringResource(R.string.psiphon_reverse_locked)
+                        mode == "reverse" -> stringResource(R.string.psiphon_on)
+                        else -> stringResource(R.string.psiphon_off)
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = when {
+                        reverseLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        reverseOn -> Color(0xFF4CAF50)
+                        else -> Color(0xFFE53935)
+                    },
+                    modifier = Modifier.clickable(
+                        enabled = !reverseLocked,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onPickMode,
+                    ),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(
+                    when (transport) {
+                        "wireguard" -> R.string.transport_note_wg
+                        "gool" -> R.string.transport_note_gool
+                        else -> R.string.transport_note_masque
+                    }
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * patch 357: three-slot capsule transport selector — MASQUE / WireGuard /
+ * Gool. Capsule shape (radius = height/2), sliding thumb with the theme
+ * green gradient + gold border, active label in the 3-stop gold gradient
+ * (style.copy(brush) + color = Unspecified, patch 335/344 technique),
+ * inactive labels at 45% alpha (patch 345). Spring thumb with a micro
+ * overshoot; everything reads theme tokens so the blue/silver theme
+ * adapts automatically.
+ */
+@Composable
+private fun TransportPill(
+    transport: String,
+    onPick: (String) -> Unit,
+    reverseLocked: Boolean,
+) {
+    KuvaPill(
+        slots = listOf(
+            "masque" to stringResource(R.string.transport_masque),
+            "wireguard" to stringResource(R.string.transport_wireguard),
+            "gool" to stringResource(R.string.transport_gool),
+        ),
+        selected = transport,
+        onPick = onPick,
+    )
+    // reverse-locked warning rides with the card note (one-line, no dialog)
+    if (reverseLocked) Unit
+}
+
+/**
+ * patch 358: GENERIC capsule selector — one component for every multi-state
+ * choice (engine, transport, future additions). Capsule track, sliding thumb
+ * with the theme green gradient + 2dp shimmer-gold rim, flat GoldLight active
+ * label (357-g sharpness), inactive labels at 45% alpha (patch 345). Spring
+ * thumb with a soft overshoot; tap detection splits the width into equal
+ * slots. Everything reads theme tokens so every brand theme adapts.
+ */
+@Composable
+private fun KuvaPill(
+    slots: List<Pair<String, String>>,
+    selected: String,
+    onPick: (String) -> Unit,
+    // 358-a: null = fill the row (transport pill); a width = compact pill,
+    // centered by the caller — used by the engine selector
+    width: androidx.compose.ui.unit.Dp? = null,
+) {
+    val currentOnPick by rememberUpdatedState(onPick)
+    val idx = slots.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+
+    BoxWithConstraints(
+        modifier = (if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
+            .height(46.dp)
+            .clip(RoundedCornerShape(50))
+            // 357-f: track border REMOVED — the gold rim lives on the thumb only
+            // 358-a: 0.38 -> 0.62 — the track was blending into the card bg
+            .background(Color.Black.copy(alpha = 0.62f))
+            // 358-b: thin theme-gold rim around the whole capsule
+            .border(1.dp, com.kuva.vpn.ui.theme.Gold.copy(alpha = 0.55f), RoundedCornerShape(50))
+            .pointerInput(slots) {
+                detectTapGestures { pos ->
+                    val w = size.width.toFloat()
+                    val slotW = w / slots.size
+                    val hit = (pos.x / slotW).toInt().coerceIn(0, slots.size - 1)
+                    currentOnPick(slots[hit].first)
+                }
+            },
+    ) {
+        val slotW = maxWidth / slots.size.toFloat()
+        // spring with a soft overshoot — thumb lands with a mechanical click
+        val pos by animateDpAsState(
+            targetValue = slotW * idx.toFloat(),
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
+            label = "kuvaPillThumb",
+        )
+        Box(
+            // 357-d: CenterStart — the thumb was hugging the top edge
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                // 358-d: 4dp symmetric inset (user request, was 8/8) —
+                // thumb hugs the capsule edges; width slotW-8 keeps both
+                // side gaps exactly 4/4, label dead-center
+                .offset(x = 4.dp + pos)
+                .size(width = slotW - 8.dp, height = 38.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.verticalGradient(listOf(
+                        com.kuva.vpn.ui.theme.ForestGreenSoft,
+                        com.kuva.vpn.ui.theme.ForestGreen,
+                        com.kuva.vpn.ui.theme.ForestGreenDeep,
+                    ))
+                )
+                .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50)),
+        )
+        Row(Modifier.fillMaxSize()) {
+            slots.forEach { (id, label) ->
+                Box(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val active = id == selected
+                    Text(
+                        label,
+                        // 357-g: FLAT bright gold — gradients read matte at
+                        // small sizes; a solid light gold stays crisp
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (active) com.kuva.vpn.ui.theme.GoldLight
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    )
+                }
             }
         }
     }
@@ -1233,6 +1396,42 @@ private fun isoFromCountryName(name: String?): String? {
  * LTR-locked container, which mirrored mixed strings ("44 config",
  * "traffic: ... GB (unlimited)") and dropped the infinity glyph.
  */
+/** patch 357: localized transport name for the status/engine rows. */
+private fun transportLabel(t: String, fa: Boolean): String = when (t) {
+    "wireguard" -> if (fa) "وایرگارد" else "WireGuard"
+    "gool" -> if (fa) "گول" else "Gool"
+    else -> if (fa) "ماسک" else "MASQUE"
+}
+
+/**
+ * patch 357: route label for every transport x psiphon combination.
+ * MASQUE: WARP / WARP-Psiphon / Psiphon-WARP (as before). WG: WARP only —
+ * reverse is refused by the core, chain rides inside (exit = psiphon).
+ * Gool: WARP inside MASQUE; psiphon chain/reverse wrap the whole thing.
+ */
+private fun routeLabel(t: String, psiOn: Boolean, psiMode: String, fa: Boolean): String {
+    val warp = if (fa) "وارپ" else "WARP"
+    val psi = if (fa) "سایفون" else "Psiphon"
+    val arrow = if (fa) "\u2190" else "\u2192"
+    return when {
+        t == "wireguard" && !psiOn -> warp
+        t == "wireguard" && psiMode == "chain" -> if (fa) "وارپ \u2190 سایفون" else "WARP \u2192 Psiphon"
+        t == "wireguard" -> warp
+        // 358-l: gool labels = rule B (user-approved FINAL): flow reading,
+        // EXIT LAST — traffic enters from the right, exits from the left.
+        //   plain:    MASQUE -> WARP (WG) exit
+        //   chain:    MASQUE -> WARP (WG) -> Psiphon exit (psiphon inside tunnel)
+        //   reverse:  Psiphon dial -> MASQUE -> WARP (WG) exit (exit stays WARP)
+        // Single-line, standard marquee (InfoRow back to original form).
+        t == "gool" && !psiOn -> if (fa) "ماسک \u2190 وارپ (وایرگارد)" else "MASQUE \u2192 WARP (WG)"
+        t == "gool" && psiMode == "chain" -> if (fa) "ماسک \u2190 وارپ (وایرگارد) \u2190 سایفون" else "MASQUE \u2192 WARP (WG) \u2192 Psiphon"
+        t == "gool" -> if (fa) "سایفون \u2190 ماسک \u2190 وارپ (وایرگارد)" else "Psiphon \u2192 MASQUE \u2192 WARP (WG)"
+        !psiOn -> warp
+        psiMode == "chain" -> if (fa) "وارپ \u2190 سایفون" else "WARP \u2192 Psiphon"
+        else -> if (fa) "سایفون \u2190 وارپ" else "Psiphon \u2192 WARP"
+    }
+}
+
 private fun latinDir(v: String): androidx.compose.ui.text.style.TextDirection =
     if (v.none { c -> c in '\u0590'..'\u08FF' })
         androidx.compose.ui.text.style.TextDirection.Ltr

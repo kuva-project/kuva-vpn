@@ -69,6 +69,11 @@ class DashboardViewModel @Inject constructor(
         .map { it.swiftPsiphonMode }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "chain")
 
+    /** patch 357: swift transport ("masque" / "wireguard" / "gool"). */
+    val swiftTransport: StateFlow<String> = settings.settings
+        .map { it.swiftTransport }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "masque")
+
     init {
         // refresh Exit IP / Location automatically on every successful connect.
         // IMPORTANT: reads connRepo.state (constructor param, already initialized),
@@ -137,10 +142,31 @@ class DashboardViewModel @Inject constructor(
     }
 
     /** Change the psiphon exit country from the bottom sheet; restarts a live
-     *  swift connection so the new country takes effect now. */
+     *  swift connection so the new country takes effect now.
+     *  358-h: restart ONLY when psiphon is actually on — with psiphon off the
+     *  country has zero effect on the running tunnel, and a pointless
+     *  disconnect/reconnect made the connection blink on country pick. */
     fun setSwiftPsiphonCountryWithRestart(cc: String) {
         viewModelScope.launch {
             settings.setSwiftPsiphonCountry(cc)
+            if (settings.current.swiftPsiphon) restartSwiftIfActive()
+        }
+    }
+
+    /** patch 357: pick the psiphon chain direction from the dashboard card;
+     *  a live swift connection restarts so the change applies now. */
+    fun setSwiftPsiphonModeWithRestart(mode: String) {
+        viewModelScope.launch {
+            settings.setSwiftPsiphonMode(mode)
+            restartSwiftIfActive()
+        }
+    }
+
+    /** patch 357: change the swift transport (masque/wireguard/gool); a live
+     *  swift connection restarts on the NEW transport right away. */
+    fun setSwiftTransportWithRestart(t: String) {
+        viewModelScope.launch {
+            settings.setSwiftTransport(t)
             restartSwiftIfActive()
         }
     }

@@ -1,18 +1,39 @@
 package com.kuva.vpn.ui.navigation
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -107,82 +128,30 @@ fun KuvaNavHost(sharedLink: String? = null) {
                 androidx.compose.ui.platform.LocalLayoutDirection provides
                     androidx.compose.ui.unit.LayoutDirection.Ltr,
             ) {
-            NavigationBar {
-                val backStack by navController.currentBackStackEntryAsState()
-                val current = backStack?.destination
-                tabs.forEach { tab ->
-                    // patch 256: on the very first frames currentBackStackEntryAsState
-                    // still returns null, so NO tab was selected and every icon
-                    // rendered small (52dp); a frame later Home became selected and
-                    // the icons grew to 72dp — a visible flicker + layout jump.
-                    // Until the back stack resolves, Home counts as selected.
-                    val selected = if (current == null) tab.route == Routes.HOME
-                        else current.hierarchy.any { it.route == tab.route }
-                    NavigationBarItem(
-                        selected = selected,
-                        colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
-                            indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                        onClick = {
-                            navController.navigate(tab.route) {
-                                popUpTo(Routes.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = {
-                            // user-designed colorful squircle icons: shown untouched.
-                            // Active tab: NO halo/glow (NavigationBarItem draws none
-                            // itself — the old effect was the icon's own saturation
-                            // filter), just a bigger icon + fully sharp colors.
-                            // Inactive: smaller + slightly dimmed.
-                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                Image(
-                                    painter = painterResource(tab.iconRes),
-                                    contentDescription = null,
-                                    // patch 256: the 72dp/52dp size swap changed the
-                                    // NavigationBar height on selection, the Scaffold
-                                    // padding recomputed and the whole screen jumped.
-                                    // The slot is now a constant 72dp; only the visual
-                                    // scale changes, so the layout can never shift.
-                                    modifier = Modifier
-                                        .size(72.dp)
-                                        .graphicsLayer {
-                                            val sc = if (selected) 1f else 52f / 72f
-                                            scaleX = sc
-                                            scaleY = sc
-                                        },
-                                    alpha = if (selected) 1f else 0.75f,
-                                    colorFilter = if (selected) null else
-                                        androidx.compose.ui.graphics.ColorFilter.colorMatrix(
-                                            androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0.85f) },
-                                        ),
-                                )
-                                // red update dot on the home tab until updated
-                                if (tab.route == Routes.HOME && updateAvailable) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(androidx.compose.ui.Alignment.TopEnd)
-                                            .padding(top = 2.dp, end = 2.dp)
-                                            .size(13.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(com.kuva.vpn.ui.theme.StatusRed),
-                                    )
-                                }
-                            }
-                        },
-                        label = {
-                            // short fa label centered under the icon
-                            Text(
-                                androidx.compose.ui.res.stringResource(tab.labelRes),
-                                maxLines = 1,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-                }
+            // patch 362: organic nav bar — the bar's top line sits LOW and a
+            // soft Bezier bulge rises above it over the active tab, sliding
+            // with a spring when tabs change; the icon size animates in the
+            // same motion. Plain surface color (no tint) per user request.
+            val backStack by navController.currentBackStackEntryAsState()
+            val currentDest = backStack?.destination
+            val selIdx = tabs.indexOfFirst { tab ->
+                if (currentDest == null) tab.route == Routes.HOME
+                else currentDest.hierarchy.any { it.route == tab.route }
+            }.let { if (it < 0) 0 else it }
+            Box(Modifier.fillMaxWidth()) {
+                KuvaNavBar(
+                    tabs = tabs,
+                    selectedIdx = selIdx,
+                    updateHomeDot = updateAvailable,
+                    modifier = Modifier.navigationBarsPadding(),
+                    onSelect = { tab ->
+                        navController.navigate(tab.route) {
+                            popUpTo(Routes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
             }
             }  // end LTR nav provider
         }
@@ -197,7 +166,8 @@ fun KuvaNavHost(sharedLink: String? = null) {
                     top = with(density) { maxStatusBarTop.intValue.toDp() },
                     // patch 260: calculateBottomPadding is a MEMBER of
                     // PaddingValues (no import needed) and already returns Dp
-                    bottom = padding.calculateBottomPadding(),
+                    // 362-g: content scrolls UNDER the transparent nav bar
+                    bottom = 0.dp,
                 )
             ),
         ) {
@@ -229,4 +199,158 @@ private fun LtrBox(content: @Composable () -> Unit) {
             androidx.compose.ui.unit.LayoutDirection.Ltr,
         content = content,
     )
+}
+
+
+// ---- patch 362: organic bottom bar with a Bezier bulge over the active tab.
+// Geometry: body top line at y = bulgeH (LOW line, like the mockup); the
+// bulge is a symmetric hill (cubic curves) centered on the active slot and
+// slides there with a spring. Icon bottoms stay level in ALL states (each
+// slot box is bottom-aligned; only the size animates). Fixed slot heights
+// keep the Scaffold padding stable (patch-256 lesson). The bar is forced LTR
+// so slot geometry matches the Canvas math in both app languages.
+@Composable
+private fun KuvaNavBar(
+    tabs: List<Tab>,
+    selectedIdx: Int,
+    updateHomeDot: Boolean,
+    modifier: Modifier = Modifier,
+    onSelect: (Tab) -> Unit,
+) {
+    // 362-h: body painted 38dp-to-bottom in the pocket color; ONLY the
+    // gesture-inset strip below stays transparent so the dashboard
+    // scrolls visibly under the nav bar.
+    val barColor = MaterialTheme.colorScheme.surface
+    val bulgeH = 22.dp
+    val iconSlot = 72.dp
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
+        BoxWithConstraints(
+            modifier
+                .fillMaxWidth()
+                .height(bulgeH + iconSlot + 24.dp),
+        ) {
+            val slotW = maxWidth / tabs.size
+            val thumbX by animateDpAsState(
+                targetValue = slotW * (selectedIdx.coerceIn(0, tabs.size - 1) + 0.5f),
+                // 362-c: smooth glide — no spring bounce
+                // 362-j: silky glide — 400ms ease-out-quint (fast start, whisper-soft
+                // landing, zero bounce)
+                animationSpec = tween(400, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                label = "navBulgeX",
+            )
+            // 362-i: pocket 94x84 drawn UNDER the bar body — the body
+            // paints over it, only the bulge above 38dp stays visible. The
+            // icon underneath; same color as the body, gliding smoothly
+            // under the active icon.
+            Box(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.TopStart)
+                    .offset(
+                        x = thumbX - 47.dp,
+                        y = bulgeH - 6.dp,
+                    )
+                    .size(94.dp, 84.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                    .background(barColor),
+            )
+            // 362-h: bar body — rounded-top rect from 38dp down, pocket color
+            Canvas(Modifier.fillMaxSize()) {
+                val top = 38.dp.toPx()
+                val r = 22.dp.toPx()
+                val p = Path()
+                p.moveTo(0f, size.height)
+                p.lineTo(0f, top + r)
+                p.quadraticBezierTo(0f, top, r, top)
+                p.lineTo(size.width - r, top)
+                p.quadraticBezierTo(size.width, top, size.width, top + r)
+                p.lineTo(size.width, size.height)
+                p.close()
+                drawPath(p, barColor)
+            }
+            Row(
+                Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(iconSlot + 24.dp),
+            ) {
+                tabs.forEachIndexed { i, tab ->
+                    val sel = i == selectedIdx
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                // 362-c: no ripple — no flashing square on tap
+                                interactionSource = remember {
+                                    androidx.compose.foundation.interaction.MutableInteractionSource()
+                                },
+                                indication = null,
+                            ) { onSelect(tab) },
+                        contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+                    ) {
+                        Column(
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        ) {
+                            Box(
+                                Modifier.height(iconSlot),
+                                contentAlignment = androidx.compose.ui.Alignment.BottomCenter,
+                            ) {
+                                val iconSize by animateDpAsState(
+                                    targetValue = if (sel) 72.dp else 52.dp,
+                                    // 362-j: silky glide — 400ms ease-out-quint (fast start, whisper-soft
+                // landing, zero bounce)
+                animationSpec = tween(400, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                                    label = "navIconSize",
+                                )
+                                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    Image(
+                                        painter = painterResource(tab.iconRes),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(iconSize),
+                                        alpha = if (sel) 1f else 0.75f,
+                                        colorFilter = if (sel) null else
+                                            androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                                                androidx.compose.ui.graphics.ColorMatrix()
+                                                    .apply { setToSaturation(0.85f) },
+                                            ),
+                                    )
+                                    if (tab.route == Routes.HOME && updateHomeDot) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(androidx.compose.ui.Alignment.TopEnd)
+                                                .padding(top = 2.dp)
+                                                .size(13.dp)
+                                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                                .background(com.kuva.vpn.ui.theme.StatusRed),
+                                        )
+                                    }
+                                }
+                            }
+                            // 362-e: fixed-height label zone (16dp) keeps the
+                            // geometry deterministic — body top = 38dp = exactly
+                            // 8dp above inactive icon tops
+                            Box(
+                                Modifier.height(16.dp),
+                                contentAlignment = androidx.compose.ui.Alignment.Center,
+                            ) {
+                                Text(
+                                    androidx.compose.ui.res.stringResource(tab.labelRes),
+                                    maxLines = 1,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (sel) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

@@ -82,7 +82,7 @@
     <string name="sources_custom">لینک‌های شخصی شما (اختیاری)</string>
     <string name="sources_custom_hint">لینک اشتراک یا لیست خام؛ جداکننده: کاما یا خط جدید</string>
     <string name="search_free_short">جستجوی رایگان</string>
-    <string name="searching">در حال جستجوی منابع…</string>
+    <string name="searching">در حال جستجو</string>
     <string name="source_progress">%1$d منبع • %2$d یافته‌شده • %3$d معتبر</string>
     <string name="found_live">پیدا شده: %1$d از %2$d</string>
     <string name="progress_pinging">در حال پینگ %1$d کانفیگ…</string>
@@ -250,12 +250,19 @@
     <string name="swift_sni_hint">نام سرور در دست‌دادن MASQUE. برای پیش‌فرض خالی بگذارید؛ خالی + ذخیره یعنی بازگشت به پیش‌فرض.</string>
     <string name="swift_psiphon">مسیریابی سایفون</string>
     <string name="swift_psiphon_desc">اتصال Swift از داخل شبکه‌ی سایفون رد می‌شود — برای زمانی که مسیرهای مستقیم بلاک شده‌اند؛ اتصال طولانی‌تر است</string>
-    <string name="swift_psiphon_mode">حالت سایفون</string>
-    <string name="psiphon_mode_chain">وارپ ← سایفون</string>
-    <string name="psiphon_mode_reverse">سایفون ← وارپ</string>
-    <string name="psiphon_mode_chain_desc">تونل ماسک مستقیم وصل می‌شود و سایفون داخل آن بالا می‌آید — سریع‌ترین حالت برای اتصال در شبکه‌های متشنج؛ IP خروجی از سایفون است.</string>
-    <string name="psiphon_mode_reverse_desc">کل تونل از طریق سایفون دایل می‌شود — IP خروجی وارپ می‌ماند و مسیر تونل از کشور انتخابی سایفون می‌گذرد.</string>
     <string name="psiphon_title">سایفون</string>
+    <!-- patch 357: انتخابگر ترنسپورت سوئیفت -->
+    <string name="transport_masque">ماسک</string>
+    <string name="transport_wireguard">وایرگارد</string>
+    <string name="transport_gool">گول</string>
+    <string name="transport_note_masque">ماسک: زنجیره و معکوسِ سایفون هر دو فعال هستند.</string>
+    <string name="transport_note_wg">وایرگارد: زنجیره‌ی سایفون فعال است؛ معکوس در دسترس نیست (وایرگارد UDP می‌خواهد).</string>
+    <string name="transport_note_gool">گول: وایرگارد داخل ماسک — زنجیره و معکوسِ سایفون هر دو فعال هستند.</string>
+    <string name="psiphon_reverse_row">حالت معکوس</string>
+    <string name="psiphon_reverse_locked">قفل</string>
+    <string name="swift_row_status">وضعیت</string>
+    <string name="config_row_name">کانفیگ</string>
+    <string name="swift_keepalive">فاصله‌ی keepalive وایرگارد (ثانیه)</string>
     <string name="psiphon_on">روشن</string>
     <string name="psiphon_off">خاموش</string>
     <string name="psiphon_auto">خودکار</string>

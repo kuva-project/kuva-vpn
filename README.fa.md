@@ -22,14 +22,15 @@
 از VLESS / VMess / Trojan / Shadowsocks / SOCKS / HTTP و ترنسپورت‌های REALITY،
 TLS، WebSocket، gRPC، HTTP/2، HTTPUpgrade و XHTTP — و موتور بدون سرور
 **Kuva Swift** (MASQUE با هسته‌ی متن‌باز Aether، AGPL-3.0) که بدون هیچ پروفایلی وصل می‌شود —
-به‌همراه لایه‌ی اختیاری **سایفون** برای هر کشور (وارپ ← سایفون). ساخته‌شده با Kotlin و Jetpack Compose (Material 3) بر پایه‌ی
+با **سوییچ ترنسپورت** (ماسک / وایرگارد / گول یعنی وارپ ← ماسک) و
+لایه‌ی اختیاری **سایفون** برای هر کشور (زنجیره یا معکوس). ساخته‌شده با Kotlin و Jetpack Compose (Material 3) بر پایه‌ی
 معماری Clean Architecture و MVVM.
 
 ## قابلیت‌ها
 
 | بخش | توضیح |
 |---|---|
-| موتور Kuva Swift | اتصال بدون سرور (MASQUE / HTTP-2 + تکه‌تکه‌کردن ClientHello) بدون هیچ پروفایلی؛ هسته‌ی Aether v2.4.0 باندل‌شده (AGPL-3.0)؛ سوییچ موتور در صفحه اصلی و تنظیمات؛ مسیریابی اختیاری سایفون در حالت معکوس با انتخابگر خروجی ۲۸ کشور | `core/swift/`, `ui/configless/` |
+| موتور Kuva Swift | اتصال بدون سرور (MASQUE / HTTP-2 + تکه‌تکه‌کردن ClientHello) بدون هیچ پروفایلی؛ **سه ترنسپورت** روی سوییچ کپسولی: ماسک / وایرگارد / گول (وارپ ← ماسک)؛ هسته‌ی Aether v2.4.0 باندل‌شده (AGPL-3.0)؛ سوییچ موتور در صفحه اصلی و تنظیمات؛ لایه‌ی سایفون (زنجیره با همه‌ی ترنسپورت‌ها، معکوس فقط ماسک/گول) با انتخابگر خروجی ۲۸ کشور | `core/swift/`, `ui/configless/` |
 | تانل واقعی | `VpnService` (TUN) + hev-socks5-tunnel + هسته‌ی Xray |
 | پارس کانفیگ | لینک‌های اشتراک vless/vmess/trojan/ss/socks/http و JSON خام Xray — مقاوم در برابر ورودی خراب |
 | ساخت کانفیگ | تولید کامل JSON هسته (inbound، DNS، routing، REALITY/TLS) |
