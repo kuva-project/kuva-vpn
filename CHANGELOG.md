@@ -2,6 +2,16 @@
 
 All notable changes to KUVAVpn are documented here.
 
+## v1.3.1 — 2026-12-03
+
+### Changed
+- **Content ends above the nav bar on every screen**: the bottom padding of
+  all screens is now keyed to the system navigation mode — active button
+  navigation (3-button / 2-button) ends content at 110dp, hidden gesture
+  navigation at 62dp; unknown modes fall back to the nav-bar inset. Fixes
+  content scrolling beneath the transparent nav bar and under Android's
+  nav buttons (patches 367-369 series; final implementation 369-d).
+
 ## v1.3.0 — 2026-12-03
 
 ### Added

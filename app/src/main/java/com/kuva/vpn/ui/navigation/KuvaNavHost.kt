@@ -121,6 +121,27 @@ fun KuvaNavHost(sharedLink: String? = null) {
     // patch 257: Scaffold's default contentWindowInsets would feed the
     // (possibly transient-zero) top inset straight into the body padding —
     // zero them out and apply the latched top inset ourselves below.
+    // patch 369-c: system navigation mode → content bottom padding.
+    // 0=3-button, 1=2-button → ACTIVE (110dp), 2=gesture → hidden (62dp);
+    // unknown mode falls back to the nav-bar inset (>0 = active). Plain
+    // vals OUTSIDE any lambda argument — remember/LocalContext live here
+    // in the composable body, which is why 369-a/b failed to compile.
+    // 369-d: LocalContext.current must be read in the COMPOSABLE body
+    // itself, never inside remember's calculation lambda
+    val ctx369 = androidx.compose.ui.platform.LocalContext.current
+    val navMode = androidx.compose.runtime.remember {
+        runCatching {
+            android.provider.Settings.Secure.getInt(
+                ctx369.contentResolver, "navigation_mode", -1)
+        }.getOrDefault(-1)
+    }
+    val navBarInsetBottom = WindowInsets.navigationBars.getBottom(density)
+    val navActive = when (navMode) {
+        0, 1 -> true
+        2 -> false
+        else -> navBarInsetBottom > 0
+    }
+    val contentBottomPadding = if (navActive) 110.dp else 62.dp
     Scaffold(
         contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -166,8 +187,11 @@ fun KuvaNavHost(sharedLink: String? = null) {
                     top = with(density) { maxStatusBarTop.intValue.toDp() },
                     // patch 260: calculateBottomPadding is a MEMBER of
                     // PaddingValues (no import needed) and already returns Dp
-                    // 362-g: content scrolls UNDER the transparent nav bar
-                    bottom = 0.dp,
+                    // patch 369-c: contentBottomPadding is computed ABOVE
+                    // this call site as a plain val (369-c comment there) —
+                    // composable calls (remember/LocalContext) must not sit
+                    // inside a non-composable lambda argument.
+                    bottom = contentBottomPadding,
                 )
             ),
         ) {
