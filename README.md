@@ -87,14 +87,19 @@ Minimum Android: **8.0 (API 26)**.
 > [VirusTotal](https://www.virustotal.com/) (0/68 engines). A Play Protect
 > appeal has been filed with Google to lift the warning.
 
-### Updating
+## Updating
 
-The app checks GitHub Releases for newer versions: **Settings → About KUVA VPN
-→ Check for updates**. If a new version is found, tap **Download & install**
-and confirm the system install dialog — your profiles and settings are kept.
-First time only: if the app shows *"Install permission needed"*, tap it and
-allow **Install unknown apps** for KUVAVpn, then retry.
+### Option 1 — In-app update (automatic)
+1. Open the app; if a new release exists, a **golden "New version" banner appears at the top of the dashboard** and a **red dot** shows on the Home icon in the bottom bar.
+2. Tap the banner — the app downloads the new release from GitHub itself and shows the progress percentage right on the banner.
+3. When the download finishes, the system install screen opens — tap **Install**.
+4. After installing, the app reopens automatically; all your settings and configs stay exactly where they were.
 
+### Option 2 — Manual install
+If you see no banner but want to make sure:
+1. Get the latest release from [Releases/latest](https://github.com/kuva-project/kuva-vpn/releases/latest) or the official channel @kuvaproject.
+2. `KUVAVpn-vX.Y.Z-universal.apk` works on any phone; if you know your device model, the arm64 build (most modern phones) is smaller.
+3. Tap the file and allow "Install from this source".
 
 ## Privacy
 
