@@ -115,6 +115,7 @@
     <string name="tab_free_working">سالم</string>
 
     <!-- My configs / subscriptions -->
+    <string name="paste_clip">الصاق</string>
     <string name="add_config">افزودن کانفیگ</string>
     <string name="add_manual">افزودن</string>
     <string name="add_sub">افزودن ساب</string>
