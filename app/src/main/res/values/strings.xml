@@ -118,6 +118,7 @@
     <string name="tab_free_working">Working</string>
 
     <!-- My configs / subscriptions -->
+    <string name="paste_clip">Paste</string>
     <string name="add_config">Add Config</string>
     <string name="add_manual">Add Conf.</string>
     <string name="add_sub">Add sub</string>

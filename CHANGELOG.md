@@ -2,6 +2,26 @@
 
 All notable changes to KUVAVpn are documented here.
 
+## v1.3.2 — 2026-12-07
+
+### Fixed
+- **App picker no longer hangs (ANR)**: scanning installed apps now runs off
+  the main thread with a loading spinner; labels and icons are cached once
+  per scan (patch 370). Adaptive icons are rasterized through a canvas draw,
+  so every app shows its icon (370-a). The list only shows launchable apps —
+  system files and non-launchable entries are gone (370-b).
+
+### Added
+- **Paste button in the add-config dialogs**: the long JSON text box scrolls
+  internally and the action row (لغو / الصاق / ذخیره) stays above the
+  keyboard with an in-dialog Paste button that fills the box from the
+  clipboard (patch 371).
+
+### Changed
+- **Free-config source picker**: the selected source shows an animated gold
+  comet ring with a green gradient core, and both of its lines (title and
+  description) turn gold so the pick is unmistakable (patch 372).
+
 ## v1.3.1 — 2026-12-03
 
 ### Changed

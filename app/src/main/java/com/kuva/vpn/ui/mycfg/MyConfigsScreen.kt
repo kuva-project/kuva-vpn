@@ -11,6 +11,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.kuva.vpn.ui.theme.NeonPurple
@@ -21,6 +23,9 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.*
@@ -978,46 +983,127 @@ private fun ConnectedDot() {
 @Composable
 private fun AddConfigDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
-    AlertDialog(
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // patch 371: custom dialog instead of AlertDialog - the text field has a
+    // fixed max height with internal scroll, and the Cancel / paste / Save
+    // row is pinned with imePadding so it never hides under the keyboard
+    // when a long JSON is pasted.
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_config)) },
-        text = {
-            OutlinedTextField(
-                value = text, onValueChange = { text = it },
-                placeholder = { Text("vless://  vmess://  trojan://  ss://") },
-                modifier = Modifier.fillMaxWidth(), minLines = 3,
-            )
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) } },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
-        },
-    )
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .imePadding()
+                .navigationBarsPadding(),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .padding(16.dp),
+            ) {
+                Text(
+                    stringResource(R.string.add_config),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it },
+                    placeholder = { Text("vless://  vmess://  trojan://  ss://") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 300.dp),
+                    minLines = 3,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
+                    TextButton(onClick = {
+                        clipboard.getText()?.text?.let { clip -> text = clip }
+                    }) {
+                        Text(stringResource(R.string.paste_clip), color = com.kuva.vpn.ui.theme.Gold)
+                    }
+                    TextButton(onClick = { onConfirm(text) }) {
+                        Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun AddSubscriptionDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
-    AlertDialog(
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    // patch 371: same pinned-action-row layout as AddConfigDialog - the
+    // paste button fills the URL field from the clipboard and the whole row
+    // rides above the keyboard.
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_sub)) },
-        text = {
-            Column {
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .imePadding()
+                .navigationBarsPadding(),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    stringResource(R.string.add_sub),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(10.dp))
                 OutlinedTextField(value = name, onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.manual_name)) })
+                    label = { Text(stringResource(R.string.manual_name)) },
+                    modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = url, onValueChange = { url = it },
-                    label = { Text("https://…") }, singleLine = true)
+                    label = { Text("https://…") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
+                    TextButton(onClick = {
+                        clipboard.getText()?.text?.let { clip -> url = clip }
+                    }) {
+                        Text(stringResource(R.string.paste_clip), color = com.kuva.vpn.ui.theme.Gold)
+                    }
+                    TextButton(onClick = { onConfirm(name, url) }) {
+                        Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(name, url) }) { Text(stringResource(R.string.save), color = com.kuva.vpn.ui.theme.Gold, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), color = com.kuva.vpn.ui.theme.Gold) }
-        },
-    )
+        }
+    }
 }
 
 /** Edit an existing subscription: rename and/or replace the link ("-"/blank keeps the link). */

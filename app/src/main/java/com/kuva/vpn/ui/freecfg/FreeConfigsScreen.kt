@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.animateFloat
@@ -884,6 +885,45 @@ fun SwipeBothWaysRow(
     }
 }
 
+// patch 372-a: custom radio for source rows - unselected = thin gray ring,
+// selected = animated gold orbit ring (same comet as the capsule rims) around
+// a solid green-gradient core, matching the app's pill/button language.
+@Composable
+private fun SourceRadioDot(selected: Boolean) {
+    if (!selected) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .drawBehind {
+                    drawCircle(
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f),
+                        radius = size.minDimension / 2f - 1.dp.toPx(),
+                        style = Stroke(width = 1.5.dp.toPx()),
+                    )
+                },
+        )
+    } else {
+        val goldRing = shimmerGoldBorder()
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .drawBehind {
+                    drawCircle(brush = goldRing, style = Stroke(width = 2.dp.toPx()))
+                    drawCircle(
+                        brush = Brush.linearGradient(
+                            listOf(
+                                com.kuva.vpn.ui.theme.ForestGreenSoft,
+                                com.kuva.vpn.ui.theme.ForestGreen,
+                                com.kuva.vpn.ui.theme.ForestGreenDeep,
+                            ),
+                        ),
+                        radius = size.minDimension / 2f - 4.dp.toPx(),
+                    )
+                },
+        )
+    }
+}
+
 @Composable
 private fun SourcesDialog(
     viewModel: FreeConfigViewModel,
@@ -901,22 +941,31 @@ private fun SourcesDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 catalog.forEach { s ->
+                    // patch 372-c: restore breathing room - the old RadioButton
+                    // had intrinsic padding the custom dot does not
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = 6.dp)
                             .clickable { picked = s.number },
                     ) {
-                        RadioButton(
-                            selected = s.number == picked,
-                            onClick = { picked = s.number },
-                        )
-                        Column {
-                            Text("[${s.number}] ${s.label}", fontWeight = FontWeight.SemiBold)
+                        SourceRadioDot(selected = s.number == picked)
+                        Column(Modifier.padding(start = 8.dp)) {
+                            // patch 372: selected source label turns gold like its radio dot
+                            Text(
+                                "[${s.number}] ${s.label}",
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (s.number == picked) com.kuva.vpn.ui.theme.Gold
+                                    else androidx.compose.ui.graphics.Color.Unspecified,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            // patch 372-d: description line goes gold too when selected
                             Text(
                                 s.description,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (s.number == picked) com.kuva.vpn.ui.theme.Gold
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

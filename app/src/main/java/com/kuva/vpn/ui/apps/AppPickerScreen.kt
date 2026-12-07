@@ -44,6 +44,28 @@ private val BtnGlassBrush = Brush.verticalGradient(
     0.6f to Color.Transparent,
 )
 
+// patch 370: immutable snapshot of one installed app - built once off the main
+// thread so search filtering and list rows never call PackageManager again.
+private data class AppEntry(
+    val pkg: String,
+    val label: String,
+    val labelLower: String,
+    val icon: android.graphics.Bitmap?,
+)
+
+// patch 370-a: rasterize ANY drawable (AdaptiveIcon / vector / bitmap) onto a
+// canvas so every app gets a visible icon - a plain `as? BitmapDrawable`
+// returned null for adaptive icons (most apps on API 26+).
+private fun drawableToBitmap(d: android.graphics.drawable.Drawable): android.graphics.Bitmap {
+    val w = if (d.intrinsicWidth > 0) d.intrinsicWidth else 96
+    val h = if (d.intrinsicHeight > 0) d.intrinsicHeight else 96
+    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    d.setBounds(0, 0, w, h)
+    d.draw(c)
+    return bmp
+}
+
 @Composable
 private fun shimmerGoldBorder(): Brush {
     val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "goldOrbit")
@@ -83,20 +105,39 @@ fun AppPickerScreen(
     onDismiss: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var apps by remember { mutableStateOf<List<ApplicationInfo>>(emptyList()) }
+    var apps by remember { mutableStateOf<List<AppEntry>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var checked by remember { mutableStateOf(selected) }
     val pm = context.packageManager
 
+    // patch 370: load + sort on a background dispatcher - getApplicationLabel
+    // loads ApkAssets from disk per app on MIUI and froze the main thread (ANR
+    // reported 2026-12-04, APP_SCOUT_HANG). Labels, lowercase keys and icons
+    // are resolved once off-thread into AppEntry.
     LaunchedEffect(Unit) {
-        apps = pm.getInstalledApplications(0)
-            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 || true } // include all, searchable
-            .sortedBy { pm.getApplicationLabel(it).toString().lowercase() }
+        apps = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            // patch 370-b: keep only launchable apps - drops system services,
+            // non-UI components and orphan packages that cluttered the list.
+            // Real system apps (browser, gallery, phone...) keep their place
+            // because they have a launch intent too.
+            pm.getInstalledApplications(0)
+                .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+                .map { info ->
+                val label = runCatching { pm.getApplicationLabel(info).toString() }
+                    .getOrDefault(info.packageName)
+                AppEntry(
+                    pkg = info.packageName,
+                    label = label,
+                    labelLower = label.lowercase(),
+                    icon = runCatching { pm.getApplicationIcon(info) }
+                        .getOrNull()?.let { drawableToBitmap(it) },
+                )
+            }.sortedBy { it.labelLower }
+        }
     }
 
     val filtered = apps.filter {
-        query.isBlank() || pm.getApplicationLabel(it).toString().contains(query, true) ||
-            it.packageName.contains(query, true)
+        query.isBlank() || it.label.contains(query, true) || it.pkg.contains(query, true)
     }
 
     AlertDialog(
@@ -119,7 +160,7 @@ fun AppPickerScreen(
                             .background(SelBodyBrush)
                             .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(12.dp))
                             .background(BtnGlassBrush)
-                            .clickable { checked = apps.map { it.packageName }.toSet() },
+                            .clickable { checked = apps.map { it.pkg }.toSet() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(stringResource(R.string.select_all), style = goldTxt,
@@ -150,19 +191,24 @@ fun AppPickerScreen(
                 )
                 Text(stringResource(R.string.apps_count, checked.size),
                     style = MaterialTheme.typography.labelSmall)
+                // patch 370: brief spinner while the background scan fills the list
+                if (apps.isEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
+                }
                 LazyColumn(modifier = Modifier.height(340.dp)) {
                     items(filtered) { app ->
-                        val pkg = app.packageName
+                        val pkg = app.pkg
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val icon = remember(pkg) {
-                                runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
-                            }
-                            val bmp = remember(pkg) {
-                                (icon as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                            }
+                            // patch 370-a: bitmap rasterized once during the background scan
+                            val bmp = app.icon
                             bmp?.let {
                                 Image(
                                     bitmap = it.asImageBitmap(),
@@ -172,7 +218,7 @@ fun AppPickerScreen(
                             }
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(pm.getApplicationLabel(app).toString(),
+                                Text(app.label,
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                                 Text(pkg, style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
