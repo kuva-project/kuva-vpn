@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- patch 411: cold-start splash — the window paints THIS from its very
+     first frame, and it stays visible until Compose draws the dashboard,
+     so the 1-2s black gap between launch and first Compose frame shows
+     the app logo instead. No timer: the logo leaves exactly when the
+     real UI is ready. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/window_bg" />
+    <!-- 411-a: sized item + fill (no gravity) = the bitmap SCALES to this
+         box. The launcher foreground draws its mark in only ~66% of its
+         canvas (adaptive-icon safe zone), so at intrinsic size the logo
+         looked tiny; a 200dp box makes the mark ~3x bigger. -->
+    <item
+        android:width="300dp"
+        android:height="300dp"
+        android:gravity="center">
+        <bitmap android:src="@drawable/ic_launcher_foreground" />
+    </item>
+</layer-list>

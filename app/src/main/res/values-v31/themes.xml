@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- patch 411: Android 12+ draws its own system splash before the window —
+     align its background with the app's so the system splash, the window
+     logo phase and the first Compose frame read as one continuous screen -->
+<resources>
+    <style name="Theme.KUVAVpn" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/window_bg</item>
+        <item name="android:windowBackground">@drawable/splash_background</item>
+    </style>
+</resources>
