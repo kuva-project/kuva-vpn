@@ -1,31 +1,31 @@
-# Gradle
 .gradle/
 build/
 app/build/
-core-engine/build/
+*/build/
 local.properties
-
-# IDE
 .idea/
 *.iml
-.vscode/
-.DS_Store
-
-# Native libs & engine artifacts (built per docs/BUILDING.md — never commit)
-*.aar
-*.so
-!core-engine/libs/README.md
-
-# Signing
-*.jks
-*.keystore
-keystore.properties
-
-# Logs & misc
-*.log
 captures/
-build_log.txt
-release_log.txt
-build_log.txt
-Kuva Patch*.zip
-mapping-*.txt
+.externalNativeBuild/
+.cxx/
+
+# logs & temp
+*_log*.txt
+*.log
+kuva_logcat.txt
+
+# nested copies / local machine junk
+Users/
+Kuva/
+Kuva-Desktop/
+kuva-repo/
+urnet/
+jdk-*/
+OpenJDK*.zip
+platform-tools*.zip
+*.zip
+
+# secrets
+*.keystore
+*.jks
+keystore.properties
