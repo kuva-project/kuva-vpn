@@ -62,6 +62,8 @@ data class AppSettings(
     val urnetCountry: String = "",
     val swiftH3: Boolean = false,      // HTTP/3 (QUIC) transport for Swift
     val swiftScan: Boolean = true,     // route scan before Swift connect
+    // patch 095: aether --scan mode (balanced/turbo/thorough/stealth/ironclad)
+    val swiftScanMode: String = "balanced",
     val geoSource: String = "FDeghy/Iran-v2ray-rules", // Geo databases repo
     val showNotifSpeed: Boolean = false, // up/down speed in the status-bar notification
     val swiftPsiphon: Boolean = false, // psiphon layer on (dashboard switch)
@@ -77,12 +79,23 @@ data class AppSettings(
     // core's and PattNG's defaults — with them always on, Hamrah-Aval
     // stalled the h2 data plane 30-60 s after every handshake.
     val swiftFragment: Boolean = false,
-    val swiftNoize: Boolean = false,
+    // patch 095: noize obfuscation profile. "auto" keeps the per-engine
+    // defaults the app always shipped (masque/gool -> firewall, wg -> the
+    // core's own balanced); a picked value overrides every engine.
+    // New DataStore key swift_noize_mode — the old swift_noize boolean is
+    // left orphaned (a boolean value read back as string would throw).
+    val swiftNoizeMode: String = "auto",
     // custom MASQUE SNI; "" = the core's own default (www.cloudflare.com)
     val swiftSni: String = "",
+    // patch 097: saved SNI list for the manager sheet ("" entry never kept;
+    // pipe-joined in one DataStore string — no list preference type)
+    val swiftSniList: List<String> = emptyList(),
     // patch 357: swift transport — "masque" (default), "wireguard" (direct
     // WARP over UDP) or "gool" (wireguard carried inside masque)
     val swiftTransport: String = "masque",
+    // patch 096: gool exit country ("" = Auto -> --exit-loc !IR;
+    // pinned ISO-2 -> --nat64 <CC> --exit-loc <CC>, 074g parity)
+    val swiftGoolCountry: String = "",
     // patch 357: wireguard persistent keepalive seconds (wg + gool only)
     val swiftKeepalive: Int = 5,
 ) {
@@ -141,8 +154,12 @@ class SettingsRepository @Inject constructor(
         // on/off source for the dashboard switch, service gate and notif
         val swiftPsiphonMode = stringPreferencesKey("swift_psiphon_mode")
         val swiftFragment = booleanPreferencesKey("swift_fragment")
-        val swiftNoize = booleanPreferencesKey("swift_noize")
+        val swiftNoize = booleanPreferencesKey("swift_noize") // legacy, unused
+        val swiftNoizeMode = stringPreferencesKey("swift_noize_mode") // patch 095
+        val swiftScanMode = stringPreferencesKey("swift_scan_mode") // patch 095
         val swiftSni = stringPreferencesKey("swift_sni")
+        // patch 097: pipe-joined saved SNI list for the manager sheet
+        val swiftSniList = stringPreferencesKey("swift_sni_list")
         // patch 357: wireguard keepalive (transport is session state — 357-f)
         val swiftKeepalive = intPreferencesKey("swift_keepalive")
         // patch 264: tombstones of dead free-config servers (search memory)
@@ -153,6 +170,7 @@ class SettingsRepository @Inject constructor(
         // the user's last selections (user decision 2026-12-08, option B)
         val engine = stringPreferencesKey("engine_mode")
         val swiftTransportKey = stringPreferencesKey("swift_transport")
+        val swiftGoolCountryKey = stringPreferencesKey("swift_gool_country") // patch 096
         val swiftPsiphonKey = booleanPreferencesKey("swift_psiphon")
         val swiftPsiphonCountryKey = stringPreferencesKey("swift_psiphon_country")
     }
@@ -203,10 +221,16 @@ class SettingsRepository @Inject constructor(
             // patch 413: persisted — "" = Auto on a fresh install
             swiftPsiphonCountry = p[Keys.swiftPsiphonCountryKey] ?: "",
             swiftFragment = p[Keys.swiftFragment] ?: false,
-            swiftNoize = p[Keys.swiftNoize] ?: false,
+            swiftNoizeMode = p[Keys.swiftNoizeMode] ?: "auto",
+            swiftScanMode = p[Keys.swiftScanMode] ?: "balanced",
             swiftSni = p[Keys.swiftSni] ?: "",
+            // patch 097: migration in memory only — an old single custom SNI
+            // seeds the list until the first add/remove persists it
+            swiftSniList = sniListParse(p[Keys.swiftSniList])
+                .ifEmpty { sniListParse(p[Keys.swiftSni]) },
             // patch 413: persisted — last transport; first install = masque
             swiftTransport = p[Keys.swiftTransportKey] ?: "masque",
+            swiftGoolCountry = p[Keys.swiftGoolCountryKey] ?: "",
             swiftKeepalive = p[Keys.swiftKeepalive] ?: 5,
         )
     }
@@ -278,8 +302,51 @@ class SettingsRepository @Inject constructor(
             s.all { it.code in 0x21..0x7e } } ?: ""
 
     suspend fun setSwiftFragment(b: Boolean) = context.dataStore.edit { it[Keys.swiftFragment] = b }
-    suspend fun setSwiftNoize(b: Boolean) = context.dataStore.edit { it[Keys.swiftNoize] = b }
+    // patch 095: whitelist-guarded mode setters
+    suspend fun setSwiftNoizeMode(mode: String) = context.dataStore.edit {
+        it[Keys.swiftNoizeMode] =
+            if (mode in listOf("auto", "firewall", "aggressive", "balanced", "light", "off")) mode else "auto"
+    }
+    suspend fun setSwiftScanMode(mode: String) = context.dataStore.edit {
+        it[Keys.swiftScanMode] =
+            if (mode in listOf("balanced", "turbo", "thorough", "stealth", "ironclad")) mode else "balanced"
+    }
     suspend fun setSwiftSni(v: String) = context.dataStore.edit { it[Keys.swiftSni] = sniSafe(v) }
+
+    // patch 097: SNI manager storage. The saved list is one pipe-joined
+    // string (DataStore has no list type); the ACTIVE value stays in
+    // swift_sni — the manager sheet selects among saved hosts.
+    private fun sniListParse(raw: String?): List<String> =
+        (raw ?: "").split('|').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Adds (and selects) a host. null = ok; "exists" / "full" / "invalid"
+     *  are rejection reasons the UI shows. Cap: 8 saved hosts. */
+    suspend fun addSwiftSni(host: String): String? {
+        val safe = sniSafe(host)
+        if (safe.isEmpty()) return "invalid"
+        var res: String? = null
+        context.dataStore.edit { p ->
+            val cur = sniListParse(p[Keys.swiftSniList])
+                .ifEmpty { sniListParse(p[Keys.swiftSni]) }
+            if (cur.any { it.equals(safe, ignoreCase = true) }) { res = "exists"; return@edit }
+            if (cur.size >= 8) { res = "full"; return@edit }
+            p[Keys.swiftSniList] = (cur + safe).joinToString("|")
+            p[Keys.swiftSni] = safe
+        }
+        return res
+    }
+
+    /** Removes a host; if it was the ACTIVE sni the active value resets to
+     *  the core default so the next connection never dials a dead name. */
+    suspend fun removeSwiftSni(host: String) {
+        context.dataStore.edit { p ->
+            val cur = sniListParse(p[Keys.swiftSniList])
+                .ifEmpty { sniListParse(p[Keys.swiftSni]) }
+            p[Keys.swiftSniList] =
+                cur.filterNot { it.equals(host, ignoreCase = true) }.joinToString("|")
+            if (p[Keys.swiftSni]?.equals(host, ignoreCase = true) == true) p[Keys.swiftSni] = ""
+        }
+    }
 
     /**
      * patch 357: swift transport selector. Whitelist-guarded — anything
@@ -293,6 +360,13 @@ class SettingsRepository @Inject constructor(
             else -> "masque"
         }
         context.dataStore.edit { it[Keys.swiftTransportKey] = safe }
+    }
+
+    /** patch 096: gool exit country. Whitelist-guarded: auto pool of the
+     *  core is exactly NL GB FI US (aether --help), so only those pin. */
+    suspend fun setSwiftGoolCountry(cc: String) = context.dataStore.edit {
+        val c = cc.trim().uppercase()
+        it[Keys.swiftGoolCountryKey] = if (c in listOf("GB", "NL", "FI", "US")) c else ""
     }
 
     /** patch 357: wireguard persistent keepalive, seconds (wg + gool only). */

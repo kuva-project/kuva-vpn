@@ -114,8 +114,49 @@ class SettingsViewModel @Inject constructor(
         }
     }
     fun setSwiftFragment(b: Boolean) = viewModelScope.launch { repo.setSwiftFragment(b) }
-    fun setSwiftNoize(b: Boolean) = viewModelScope.launch { repo.setSwiftNoize(b) }
+    // patch 095: mode selectors instead of the boolean toggle
+    fun setSwiftNoizeMode(mode: String) = viewModelScope.launch { repo.setSwiftNoizeMode(mode) }
+    fun setSwiftScanMode(mode: String) = viewModelScope.launch { repo.setSwiftScanMode(mode) }
     fun setSwiftSni(v: String) = viewModelScope.launch { repo.setSwiftSni(v) }
+
+    // patch 097: SNI manager — a live MASQUE connection restarts so the
+    // new host dials right away (user decision: SNI change = reconnect)
+    private suspend fun restartSwiftIfLive() {
+        val s = repo.settings.first()
+        if (s.engineMode != "swift" || s.swiftTransport != "masque") return
+        when (connRepo.state.value) {
+            is ConnectionState.Connected,
+            is ConnectionState.SwiftConnecting -> {
+                vpnControl.requestStop(context)
+                kotlinx.coroutines.delay(1200)
+                vpnControl.requestStart(context)
+            }
+            else -> Unit
+        }
+    }
+
+    /** Selects a saved host (or Default with an empty string). */
+    fun setSwiftSniWithRestart(v: String) = viewModelScope.launch {
+        if (repo.settings.first().swiftSni == v) return@launch
+        repo.setSwiftSni(v)
+        restartSwiftIfLive()
+    }
+
+    /** Adds a host to the saved list and selects it; onResult(null) = ok,
+     *  otherwise the rejection reason ("exists" / "full" / "invalid"). */
+    fun addSwiftSni(host: String, onResult: (String?) -> Unit) = viewModelScope.launch {
+        val res = repo.addSwiftSni(host)
+        if (res == null) restartSwiftIfLive()
+        onResult(res)
+    }
+
+    /** Removes a host; restarts only when it was the ACTIVE sni so the
+     *  running tunnel immediately falls back to the core default. */
+    fun removeSwiftSni(host: String) = viewModelScope.launch {
+        val wasActive = repo.settings.first().swiftSni.equals(host, ignoreCase = true)
+        repo.removeSwiftSni(host)
+        if (wasActive) restartSwiftIfLive()
+    }
     // patch 357: wireguard persistent keepalive (wg + gool only)
     fun setSwiftKeepalive(sec: Int) = viewModelScope.launch { repo.setSwiftKeepalive(sec) }
 

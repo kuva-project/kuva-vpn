@@ -82,6 +82,11 @@ class DashboardViewModel @Inject constructor(
         .map { it.swiftTransport }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), bootSettings.swiftTransport)
 
+    /** patch 096: gool exit country ("Server Location"). */
+    val goolCountry: StateFlow<String> = settings.settings
+        .map { it.swiftGoolCountry }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), bootSettings.swiftGoolCountry)
+
     init {
         // refresh Exit IP / Location automatically on every successful connect.
         // IMPORTANT: reads connRepo.state (constructor param, already initialized),
@@ -248,6 +253,15 @@ class DashboardViewModel @Inject constructor(
         viewModelScope.launch {
             settings.setSwiftTransport(t)
             restartSwiftIfActive()
+        }
+    }
+
+    /** patch 096: pick the gool exit country; a live GOOL connection
+     *  restarts so the pin applies now (masque/wg are unaffected). */
+    fun setGoolCountryWithRestart(cc: String) {
+        viewModelScope.launch {
+            settings.setSwiftGoolCountry(cc)
+            if (settings.current.swiftTransport == "gool") restartSwiftIfActive()
         }
     }
 

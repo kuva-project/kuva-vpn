@@ -208,7 +208,7 @@
     <string name="ur_terms_body">Before using the URnetwork engine, URnetwork\'s terms must be accepted once. Accepting opens a free anonymous account on your device — no email, no sign-up; a recovery phrase is stored so the account can come back on a new install.</string>
     <string name="ur_terms_accept">Accept &amp; create account</string>
     <string name="ur_terms_cancel">Cancel</string>
-    <string name="ur_exit_country">Exit country</string>
+    <string name="ur_exit_country">Server Location</string>
     <string name="ur_country_auto">Auto</string>
     <string name="ur_countries_need_connect">Connect once to load the country list.</string>
     <string name="ur_status_row">Status</string>
@@ -417,4 +417,36 @@
     <string name="bug_report_failed">Could not build the report</string>
     <string name="telegram_channel">Telegram Channel</string>
     <string name="github_repo">GitHub Repository</string>
+    <string name="swift_scan_mode">Gateway scan mode</string>
+    <string name="scan_mode_balanced">Balanced (default)</string>
+    <string name="scan_mode_balanced_desc">Probes a few gateways and keeps the fastest - the current behaviour</string>
+    <string name="scan_mode_turbo">Turbo</string>
+    <string name="scan_mode_turbo_desc">Stops at the first answer - fastest start, for open networks</string>
+    <string name="scan_mode_thorough">Thorough</string>
+    <string name="scan_mode_thorough_desc">Sweeps the whole ranges - when everything looks blocked; slower</string>
+    <string name="scan_mode_stealth">Stealth</string>
+    <string name="scan_mode_stealth_desc">Few probes in flight - for networks that notice scanning</string>
+    <string name="scan_mode_ironclad">Ironclad</string>
+    <string name="scan_mode_ironclad_desc">Full tunnel and a real HTTP request per candidate - the strictest</string>
+    <string name="noize_mode_auto">Auto (default)</string>
+    <string name="noize_mode_auto_desc">Each engine keeps its own setting: MASQUE and Gool use Firewall, WireGuard uses the core default</string>
+    <string name="noize_mode_firewall">Firewall</string>
+    <string name="noize_mode_firewall_desc">Heavy handshake obfuscation - what MASQUE and Gool always shipped</string>
+    <string name="noize_mode_aggressive">Aggressive</string>
+    <string name="noize_mode_aggressive_desc">When the network fingerprints the handshake</string>
+    <string name="noize_mode_balanced">Balanced</string>
+    <string name="noize_mode_balanced_desc">Balanced - the core default</string>
+    <string name="noize_mode_light">Light</string>
+    <string name="noize_mode_light_desc">Least intrusive, for nearly clean networks</string>
+    <string name="noize_mode_off">Off</string>
+    <string name="noize_mode_off_desc">No obfuscation - usually breaks the connection on inspecting networks</string>
+    <string name="swift_gool_location">Server Location</string>
+
+    <!-- patch 097: SNI manager sheet -->
+    <string name="swift_sni_add">Add SNI</string>
+    <string name="sni_delete_title">Remove this SNI?</string>
+    <string name="sni_delete_yes">Remove</string>
+    <string name="sni_exists">This host is already saved</string>
+    <string name="sni_full">The list is full (8 saved hosts)</string>
+    <string name="sni_invalid">Not a valid host name</string>
 </resources>

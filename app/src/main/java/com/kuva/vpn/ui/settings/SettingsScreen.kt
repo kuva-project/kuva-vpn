@@ -1,6 +1,10 @@
 package com.kuva.vpn.ui.settings
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -12,6 +16,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
@@ -47,7 +52,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -68,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -83,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import com.kuva.vpn.R
 import com.kuva.vpn.data.settings.RoutingMode
 import com.kuva.vpn.ui.apps.AppPickerScreen
@@ -140,8 +150,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     }
     // which numeric editor is open (null = none)
     var editing by remember { mutableStateOf<NumField?>(null) }
-    // custom MASQUE SNI editor (patch 216)
-    var showSniEdit by remember { mutableStateOf(false) }
+    // patch 097: SNI manager sheet replaces the single-host editor
+    var showSniSheet by remember { mutableStateOf(false) }
+    var sniAddOpen by remember { mutableStateOf(false) }
+    var sniDeleteTarget by remember { mutableStateOf<String?>(null) }
+    var sniMsg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(sniMsg) { if (sniMsg != null) { delay(2500); sniMsg = null } }
+    // patch 095: pickers for the aether scan mode and noize profile
+    var showScanModeSheet by remember { mutableStateOf(false) }
+    var showNoizeSheet by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -303,12 +320,22 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 // meaningless on wireguard/gool, so it dims there too
                 enabled = s.engineMode == "swift" && s.swiftTransport == "masque",
             )
-            SwitchRow(
-                stringResource(R.string.swift_noize),
-                stringResource(R.string.swift_noize_desc),
-                s.swiftNoize,
-                viewModel::setSwiftNoize,
+            // patch 095b: gateway scan mode lives in the Kuva Swift card
+            // (it is a Swift-engine setting, not a connection setting)
+            ValueRow(
+                title = stringResource(R.string.swift_scan_mode),
+                value = swiftScanLabel(s.swiftScanMode),
+                enabled = s.engineMode == "swift" && s.swiftScan,
+                onClick = { showScanModeSheet = true },
+            )
+            // patch 095: noize became a profile picker. "auto" is the
+            // per-engine default the app always shipped (masque/gool ->
+            // firewall, wg -> core default); a picked value overrides all.
+            ValueRow(
+                title = stringResource(R.string.swift_noize),
+                value = swiftNoizeLabel(s.swiftNoizeMode),
                 enabled = s.engineMode == "swift",
+                onClick = { showNoizeSheet = true },
             )
             // patch 224: HTTP/3 moved back above the SNI row and is now
             // dimmed when the engine is Xray — it only ever affects the
@@ -328,7 +355,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 value = s.swiftSni.ifBlank { stringResource(R.string.swift_sni_default) },
                 // patch 357: masque handshake SNI — dim on wg/gool
                 enabled = s.engineMode == "swift" && s.swiftTransport == "masque",
-                onClick = { showSniEdit = true },
+                onClick = { showSniSheet = true },
             )
             // patch 357: wireguard persistent keepalive — numeric row like
             // socks port/MTU, only meaningful for wg/gool
@@ -686,14 +713,67 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             onDismiss = { editing = null },
         )
     }
-    if (showSniEdit) {
+    // patch 097: SNI manager sheet — Default + saved hosts + add/remove
+    if (showSniSheet) {
+        SniManagerSheet(
+            active = s.swiftSni,
+            saved = s.swiftSniList,
+            msg = sniMsg,
+            onSelect = { viewModel.setSwiftSniWithRestart(it) },
+            onRemove = { sniDeleteTarget = it },
+            onAddClick = { sniAddOpen = true },
+            onDismiss = { showSniSheet = false },
+        )
+    }
+    if (sniAddOpen) {
         TextEditDialog(
-            title = stringResource(R.string.swift_sni),
-            initial = s.swiftSni,
+            title = stringResource(R.string.swift_sni_add),
+            initial = "",
             placeholder = "www.cloudflare.com",
             hint = stringResource(R.string.swift_sni_hint),
-            onConfirm = { viewModel.setSwiftSni(it) },
-            onDismiss = { showSniEdit = false },
+            onConfirm = { host ->
+                sniAddOpen = false
+                viewModel.addSwiftSni(host) { res -> sniMsg = res }
+            },
+            onDismiss = { sniAddOpen = false },
+        )
+    }
+    sniDeleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { sniDeleteTarget = null },
+            title = { Text(stringResource(R.string.sni_delete_title)) },
+            text = { Text(target) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeSwiftSni(target)
+                    sniDeleteTarget = null
+                }) { Text(stringResource(R.string.sni_delete_yes)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { sniDeleteTarget = null }) {
+                    Text(androidx.compose.ui.res.stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+    // patch 095: scan-mode + noize-profile pickers (radio dialogs, the same
+    // pattern as the SNI editor — no new screen, no desktop-style form)
+    if (showScanModeSheet) {
+        OptionPickerDialog(
+            title = stringResource(R.string.swift_scan_mode),
+            options = swiftScanOptions(),
+            selected = s.swiftScanMode,
+            onSelect = { viewModel.setSwiftScanMode(it); showScanModeSheet = false },
+            onDismiss = { showScanModeSheet = false },
+        )
+    }
+    if (showNoizeSheet) {
+        OptionPickerDialog(
+            title = stringResource(R.string.swift_noize),
+            options = swiftNoizeOptions(),
+            selected = s.swiftNoizeMode,
+            onSelect = { viewModel.setSwiftNoizeMode(it); showNoizeSheet = false },
+            onDismiss = { showNoizeSheet = false },
         )
     }
 }
@@ -1296,4 +1376,235 @@ private fun buildAndShareBugReport(context: android.content.Context): Boolean {
         context.startActivity(android.content.Intent.createChooser(send, null))
         true
     }.getOrDefault(false)
+}
+
+
+// patch 095b: option lists are string resources — the labels follow the
+// app language (user: Persian text must not appear in the English UI)
+@Composable
+private fun swiftScanOptions(): List<Triple<String, String, String>> = listOf(
+    Triple("balanced", stringResource(R.string.scan_mode_balanced), stringResource(R.string.scan_mode_balanced_desc)),
+    Triple("turbo", stringResource(R.string.scan_mode_turbo), stringResource(R.string.scan_mode_turbo_desc)),
+    Triple("thorough", stringResource(R.string.scan_mode_thorough), stringResource(R.string.scan_mode_thorough_desc)),
+    Triple("stealth", stringResource(R.string.scan_mode_stealth), stringResource(R.string.scan_mode_stealth_desc)),
+    Triple("ironclad", stringResource(R.string.scan_mode_ironclad), stringResource(R.string.scan_mode_ironclad_desc)),
+)
+
+@Composable
+private fun swiftNoizeOptions(): List<Triple<String, String, String>> = listOf(
+    Triple("auto", stringResource(R.string.noize_mode_auto), stringResource(R.string.noize_mode_auto_desc)),
+    Triple("firewall", stringResource(R.string.noize_mode_firewall), stringResource(R.string.noize_mode_firewall_desc)),
+    Triple("aggressive", stringResource(R.string.noize_mode_aggressive), stringResource(R.string.noize_mode_aggressive_desc)),
+    Triple("balanced", stringResource(R.string.noize_mode_balanced), stringResource(R.string.noize_mode_balanced_desc)),
+    Triple("light", stringResource(R.string.noize_mode_light), stringResource(R.string.noize_mode_light_desc)),
+    Triple("off", stringResource(R.string.noize_mode_off), stringResource(R.string.noize_mode_off_desc)),
+)
+
+@Composable
+private fun swiftScanLabel(mode: String): String =
+    swiftScanOptions().firstOrNull { it.first == mode }?.second ?: mode
+
+@Composable
+private fun swiftNoizeLabel(mode: String): String =
+    swiftNoizeOptions().firstOrNull { it.first == mode }?.second ?: mode
+
+/** patch 095: radio-list picker (same dialog pattern as the SNI editor). */
+@Composable
+private fun OptionPickerDialog(
+    title: String,
+    options: List<Triple<String, String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (value, label, desc) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = value == selected,
+                            onClick = { onSelect(value) },
+                        )
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(label, style = LocalTextStyle.current)
+                            Text(
+                                desc,
+                                style = LocalTextStyle.current,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(androidx.compose.ui.res.stringResource(android.R.string.cancel)) }
+        },
+    )
+}
+
+// patch 097: SNI manager bottom sheet — Default row, saved hosts with a
+// delete action, an add row, and a transient rejection message.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SniManagerSheet(
+    active: String,
+    saved: List<String>,
+    msg: String?,
+    onSelect: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            Text(
+                stringResource(R.string.swift_sni),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            msg?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(
+                        when (it) {
+                            "exists" -> R.string.sni_exists
+                            "full" -> R.string.sni_full
+                            else -> R.string.sni_invalid
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE53935),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            SheetRadioRow(
+                selected = active.isBlank(),
+                label = stringResource(R.string.swift_sni_default),
+                leading = "\uD83C\uDF0D",
+                onClick = { onSelect("") },
+                removable = false,
+                onRemove = {},
+            )
+            saved.forEach { host ->
+                SheetRadioRow(
+                    selected = active.equals(host, ignoreCase = true),
+                    label = host,
+                    leading = "",
+                    onClick = { onSelect(host) },
+                    removable = true,
+                    onRemove = { onRemove(host) },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClick = onAddClick)
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("+", style = MaterialTheme.typography.titleMedium, color = com.kuva.vpn.ui.theme.GoldLight)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    stringResource(R.string.swift_sni_add),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = com.kuva.vpn.ui.theme.GoldLight,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetRadioRow(
+    selected: Boolean,
+    label: String,
+    leading: String,
+    onClick: () -> Unit,
+    removable: Boolean,
+    onRemove: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 097b: the picker dot is the app's standard radio (patch 372-a,
+        // same as the dashboard sheets since 096b) — selected = animated
+        // gold orbit ring (shimmerGoldBorder comet) around a green-gradient
+        // core; unselected = thin gray ring
+        val orbitBrush = if (selected) shimmerGoldBorder() else null
+        val coreBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(
+                com.kuva.vpn.ui.theme.ForestGreenSoft,
+                com.kuva.vpn.ui.theme.ForestGreen,
+                com.kuva.vpn.ui.theme.ForestGreenDeep,
+            ),
+        )
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .drawBehind {
+                    if (selected && orbitBrush != null) {
+                        drawCircle(
+                            brush = orbitBrush,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                        )
+                        drawCircle(
+                            brush = coreBrush,
+                            radius = (size.minDimension / 2f - 4.dp.toPx()).coerceAtLeast(0f),
+                        )
+                    } else {
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.35f),
+                            radius = size.minDimension / 2f - 1.dp.toPx(),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()),
+                        )
+                    }
+                },
+        )
+        Spacer(Modifier.width(12.dp))
+        if (leading.isNotEmpty()) {
+            Text(leading, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            color = if (selected) com.kuva.vpn.ui.theme.Gold else Color.White.copy(alpha = 0.85f),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        Spacer(Modifier.weight(1f))
+        if (removable) {
+            IconButton(onClick = onRemove) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.55f),
+                )
+            }
+        }
+    }
 }

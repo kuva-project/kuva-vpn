@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Common -->
     <string name="ok">تأیید</string>
@@ -100,7 +100,7 @@
     <string name="clear_results">پاک کردن لیست</string>
     <string name="test_ping">پینگ</string>
     <string name="test_speed">تست سرعت</string>
-    <string name="ping_untested">—</string>
+    <string name="ping_untested">â€”</string>
     <string name="ping_failed">قطع</string>
     <string name="filter">فیلتر</string>
     <string name="filter_country">کشور</string>
@@ -196,35 +196,35 @@
     <string name="auto_ping">پینگ خودکار پس از وارد کردن</string>
     <string name="auto_select_mode">انتخاب سرور</string>
     <string name="engine_mode">موتور اتصال</string>
-    <string name="engine_xray">هسته‌ی ایکس‌ری</string>
-    <string name="engine_xray_desc">موتور کامل Xray — از پروفایل‌های «رایگان» و «شخصی» استفاده می‌کند.</string>
-    <string name="engine_swift">کووا سوئیفت</string>
-    <string name="engine_urnet">یو‌آر‌نت‌ورک</string>
+    <string name="engine_xray">Xray Core</string>
+    <string name="engine_xray_desc">موتور کامل Xray Core — از پروفایل‌های «رایگان» و «شخصی» استفاده می‌کند.</string>
+    <string name="engine_swift">Kuva Swift</string>
+    <string name="engine_urnet">URnetwork</string>
     <string name="engine_urnet_desc">موتور همتا‌به‌همتا بدون کانفیگ — بدون هیچ پروفایلی وصل می‌شود؛ اپ یک‌بار یک حساب بی‌نام رایگان می‌سازد.</string>
-    <string name="ur_terms_title">قوانین یو‌آر‌نت‌ورک</string>
-    <string name="ur_terms_body">پیش از استفاده از موتور یو‌آر‌نت‌ورک، یک‌بار باید قوانین آن پذیرفته شود. پذیرش، یک حساب بی‌نام رایگان روی دستگاه شما می‌سازد — بدون ایمیل و بدون ثبت‌نام؛ عبارت بازیابی ذخیره می‌شود تا حساب روی نصب بعدی هم برگردد.</string>
+    <string name="ur_terms_title">قوانین URnetwork</string>
+    <string name="ur_terms_body">پیش از استفاده از موتور URnetwork، یک‌بار باید قوانین آن پذیرفته شود. پذیرش، یک حساب بی‌نام رایگان روی دستگاه شما می‌سازد — بدون ایمیل و بدون ثبت‌نام؛ عبارت بازیابی ذخیره می‌شود تا حساب روی نصب بعدی هم برگردد.</string>
     <string name="ur_terms_accept">می‌پذیرم و حساب بساز</string>
     <string name="ur_terms_cancel">لغو</string>
     <string name="ur_exit_country">کشور خروجی</string>
     <string name="ur_country_auto">خودکار</string>
     <string name="ur_countries_need_connect">برای دیدن فهرست کشورها یک‌بار متصل شوید.</string>
     <string name="ur_status_row">وضعیت</string>
-    <string name="ur_stage_core">راه‌اندازی هسته یو‌آر</string>
+    <string name="ur_stage_core">راه‌اندازی URnetwork</string>
     <string name="ur_stage_register">ثبت این گوشی در حساب</string>
     <string name="ur_stage_provs">یافتن ارائه‌دهنده‌ها</string>
     <string name="ur_stage_eval">%1$d در حال بررسی</string>
 <string name="err_generic">اتصال ناموفق بود</string>
-    <string name="err_ur_core_abi">هسته‌ی URnetwork روی معماری این دستگاه در دسترس نیست</string>
+    <string name="err_ur_core_abi">URnetwork روی معماری این دستگاه در دسترس نیست</string>
     <string name="err_ur_account_missing">حساب URnetwork یافت نشد — موتور را دوباره انتخاب کن</string>
     <string name="err_establish_failed">ساخت رابط VPN ناموفق بود</string>
-    <string name="err_tun_handoff_failed">تحویل تانل به هسته‌ی URnetwork ناموفق بود</string>
+    <string name="err_tun_handoff_failed">تحویل تانل به URnetwork ناموفق بود</string>
     <string name="err_tunnel_engine">راه‌اندازی موتور تانل ناموفق بود</string>
-    <string name="err_swift_core_abi">هسته‌ی سوییفت روی معماری این دستگاه در دسترس نیست</string>
-    <string name="err_swift_core_start">راه‌اندازی هسته‌ی سوییفت ناموفق بود</string>
-    <string name="err_swift_no_up">تانل سوییفت برقرار نشد</string>
+    <string name="err_swift_core_abi">Kuva Swift روی معماری این دستگاه در دسترس نیست</string>
+    <string name="err_swift_core_start">راه‌اندازی هسته‌ی Swift ناموفق بود</string>
+    <string name="err_swift_no_up">تانل Swift برقرار نشد</string>
     <string name="err_swift_psiphon_inside">سایفون داخل تانل به‌موقع آماده نشد</string>
     <string name="err_swift_psiphon">سایفون به‌موقع آماده نشد</string>
-    <string name="err_swift_blocked">تانل سوییفت برقرار نشد — احتمالاً این شبکه آن را مسدود می‌کند</string>
+    <string name="err_swift_blocked">تانل Swift برقرار نشد — احتمالاً این شبکه آن را مسدود می‌کند</string>
     <string name="geo_checking">در حال بررسی…</string>
     <string name="geo_downloading">در حال دانلود %1$s…</string>
     <string name="geo_installing">در حال نصب…</string>
@@ -236,15 +236,15 @@
     <string name="ur_stage_conn">%1$d وصل</string>
     <string name="ur_stage_probe">آزمایش عبور داده</string>
     <string name="ur_provs_connected">%1$d ارائه‌دهنده متصل — تعداد به‌صورت زنده تغییر می‌کند</string>
-    <string name="ur_creating_account">در حال ساختن حساب یو‌آر…</string>
-    <string name="ur_account_ready">حساب یو‌آر آماده شد</string>
-    <string name="ur_account_failed">ساخت حساب یو‌آر ناموفق بود</string>
+    <string name="ur_creating_account">در حال ساختن حساب UR…</string>
+    <string name="ur_account_ready">حساب UR آماده شد</string>
+    <string name="ur_account_failed">ساخت حساب UR ناموفق بود</string>
     <string name="swift_card_desc">اتصال بدون سرور — هسته خودش بهترین مسیر را پیدا می‌کند.</string>
     <string name="swift_row_engine">موتور</string>
     <string name="swift_row_route">مسیر</string>
     <string name="swift_row_auto">خودکار</string>
     <string name="engine_swift_desc">موتور بدون کانفیگ MASQUE — بدون هیچ پروفایلی وصل می‌شود و مسیر را خودش پیدا می‌کند.</string>
-    <string name="about_swift_attribution">کووا سوئیفت — مبتنی بر هسته‌ی متن‌باز Aether (AGPL-3.0).</string>
+    <string name="about_swift_attribution">Kuva Swift — مبتنی بر Aether (AGPL-3.0).</string>
     <string name="about_urnet_attribution">URnetwork — مبتنی بر SDK متن‌باز URnetwork (MPL-2.0).</string>
     <string name="mode_manual">دستی</string>
     <string name="mode_lowest_ping">کم‌ترین پینگ</string>
@@ -270,8 +270,8 @@
     <string name="share_swift_log">اشتراک‌گذاری لاگ Swift</string>
     <string name="view_swift_log">مشاهده لاگ Swift</string>
     <string name="view_logs">مشاهده لاگ‌ها</string>
-    <string name="log_pick_xray">لاگ ایکس‌ری</string>
-    <string name="log_pick_swift">لاگ سوئیفت</string>
+    <string name="log_pick_xray">لاگ Xray</string>
+    <string name="log_pick_swift">لاگ Swift</string>
     <string name="swift_log_refresh">تازه‌سازی</string>
     <string name="log_copy">کپی</string>
     <string name="swift_log_share">اشتراک‌گذاری</string>
@@ -282,29 +282,29 @@
     <string name="swift_h3_desc">استفاده از HTTP/3 (QUIC) در اتصال Swift — در شبکه‌هایی که UDP محدود یا مسدود است، اتصال اول ممکن است تا ۲ دقیقه طول بکشد؛ برای اتصال سریع خاموش نگه دارید</string>
     <string name="swift_scan">اسکن مسیر</string>
     <string name="swift_scan_desc">پیش از اتصال بهترین مسیر پیدا می‌شود — اتصال کمی طولانی‌تر ولی پایدارتر</string>
-    <string name="swift_settings">کووا سوییفت</string>
+    <string name="swift_settings">Kuva Swift</string>
     <string name="swift_fragment">تکه‌تکه‌کردن ClientHello</string>
     <string name="swift_fragment_desc">خردکردن پیام TLS برای عبور از DPI — همین کار می‌تواند باعث شناسایی هم بشود؛ مگر لازم نشده خاموش بماند</string>
     <string name="swift_noize">مبهم‌سازی Noize</string>
     <string name="swift_noize_desc">مبهم‌سازی ترافیک در سطح هسته (پروفایل firewall) — مگر لازم نشده خاموش بماند</string>
-    <string name="swift_sni">‏SNI ماسک</string>
+    <string name="swift_sni">‏SNI MASQUE</string>
     <string name="swift_sni_default">پیش‌فرض (www.cloudflare.com)</string>
     <string name="swift_sni_hint">نام سرور در دست‌دادن MASQUE. برای پیش‌فرض خالی بگذارید؛ خالی + ذخیره یعنی بازگشت به پیش‌فرض.</string>
     <string name="swift_psiphon">مسیریابی سایفون</string>
     <string name="swift_psiphon_desc">اتصال Swift از داخل شبکه‌ی سایفون رد می‌شود — برای زمانی که مسیرهای مستقیم بلاک شده‌اند؛ اتصال طولانی‌تر است</string>
     <string name="psiphon_title">سایفون</string>
-    <!-- patch 357: انتخابگر ترنسپورت سوئیفت -->
-    <string name="transport_masque">ماسک</string>
-    <string name="transport_wireguard">وایرگارد</string>
-    <string name="transport_gool">گول</string>
-    <string name="transport_note_masque">ماسک: زنجیره و معکوسِ سایفون هر دو فعال هستند.</string>
-    <string name="transport_note_wg">وایرگارد: زنجیره‌ی سایفون فعال است؛ معکوس در دسترس نیست (وایرگارد UDP می‌خواهد).</string>
-    <string name="transport_note_gool">گول: وایرگارد داخل ماسک — زنجیره و معکوسِ سایفون هر دو فعال هستند.</string>
+    <!-- patch 357: Ø§Ù†ØªØ®Ø§Ø¨Ú¯Ø± ØªØ±Ù†Ø³Ù¾ÙˆØ±Øª Swift -->
+    <string name="transport_masque">MASQUE</string>
+    <string name="transport_wireguard">WireGuard</string>
+    <string name="transport_gool">Gool</string>
+    <string name="transport_note_masque">MASQUE: زنجیره و معکوسِ سایفون هر دو فعال هستند.</string>
+    <string name="transport_note_wg">WireGuard: زنجیره‌ی سایفون فعال است؛ معکوس در دسترس نیست (WireGuard UDP می‌خواهد).</string>
+    <string name="transport_note_gool">Gool: WireGuard داخل MASQUE — زنجیره و معکوسِ سایفون هر دو فعال هستند.</string>
     <string name="psiphon_reverse_row">حالت معکوس</string>
     <string name="psiphon_reverse_locked">قفل</string>
     <string name="swift_row_status">وضعیت</string>
     <string name="config_row_name">کانفیگ</string>
-    <string name="swift_keepalive">فاصله‌ی keepalive وایرگارد (ثانیه)</string>
+    <string name="swift_keepalive">فاصله‌ی keepalive WireGuard (ثانیه)</string>
     <string name="psiphon_on">روشن</string>
     <string name="psiphon_off">خاموش</string>
     <string name="psiphon_auto">خودکار</string>
@@ -330,7 +330,7 @@
     <string name="licenses">مجوزهای متن‌باز</string>
     <string name="version">نسخه</string>
     <string name="app_desc">KUVA VPN — VPN پریمیوم مبتنی بر Xray-core</string>
-    <string name="engine">موتور: Xray-core %1$s</string>
+    <string name="engine">موتور: Xray Core %1$s</string>
 
     <!-- Notifications -->
     <string name="notif_channel_status">وضعیت VPN</string>
@@ -338,10 +338,10 @@
     <string name="notif_connected">متصل — %1$s</string>
     <string name="notif_connecting">در حال اتصال…</string>
     <string name="notif_connecting_swift">Kuva Swift — در حال اتصال…</string>
-    <string name="notif_connecting_urnet">یو‌آر‌نت‌ورک — در حال اتصال…</string>
+    <string name="notif_connecting_urnet">URnetwork — در حال اتصال…</string>
     <string name="notif_disconnected">قطع است</string>
     <string name="notif_stop">توقف</string>
-    <string name="notif_speed">↑ %1$s  ↓ %2$s</string>
+    <string name="notif_speed">â†‘ %1$s  â†“ %2$s</string>
     <string name="notif_connected_tunnel">متصل — %1$s</string>
     <string name="notif_tunnel_warp">وارپ</string>
     <string name="notif_tunnel_warp_psiphon">وارپ + سایفون</string>
@@ -412,4 +412,36 @@
     <string name="bug_report_failed">ساخت گزارش ناموفق بود</string>
     <string name="telegram_channel">کانال تلگرام</string>
     <string name="github_repo">مخزن گیت‌هاب</string>
+    <string name="swift_scan_mode">حالت اسکن گیت‌وی</string>
+    <string name="scan_mode_balanced">Balanced (پیش‌فرض)</string>
+    <string name="scan_mode_balanced_desc">چند گیت‌وی را می‌سنجد و سریع‌ترین را نگه می‌دارد — همان رفتار فعلی</string>
+    <string name="scan_mode_turbo">Turbo</string>
+    <string name="scan_mode_turbo_desc">با اولین جواب متوقف می‌شود — سریع‌ترین شروع، برای شبکه‌های آزاد</string>
+    <string name="scan_mode_thorough">Thorough</string>
+    <string name="scan_mode_thorough_desc">کل بازه‌ها را کامل می‌روبَد — وقتی همه‌چیز بلاک به نظر می‌رسد؛ کندتر</string>
+    <string name="scan_mode_stealth">Stealth</string>
+    <string name="scan_mode_stealth_desc">پروب‌های کم و پراکنده — برای شبکه‌هایی که اسکن را می‌بینند</string>
+    <string name="scan_mode_ironclad">Ironclad</string>
+    <string name="scan_mode_ironclad_desc">تونل کامل و یک درخواست HTTP واقعی برای هر کاندید — سخت‌گیرانه‌ترین</string>
+    <string name="noize_mode_auto">Auto (پیش‌فرض)</string>
+    <string name="noize_mode_auto_desc">هر موتور تنظیم خودش را می‌گیرد: MASQUE و Gool از Firewall، WireGuard از پیش‌فرض هسته</string>
+    <string name="noize_mode_firewall">Firewall</string>
+    <string name="noize_mode_firewall_desc">مبهم‌سازی سنگین دست‌دهی — همان که روی MASQUE و Gool همیشه کار می‌کرده</string>
+    <string name="noize_mode_aggressive">Aggressive</string>
+    <string name="noize_mode_aggressive_desc">وقتی شبکه دست‌دهی را از روی اثر انگشت شناسایی می‌کند</string>
+    <string name="noize_mode_balanced">Balanced</string>
+    <string name="noize_mode_balanced_desc">متعادل — پیش‌فرض خود هسته</string>
+    <string name="noize_mode_light">Light</string>
+    <string name="noize_mode_light_desc">کم‌دخالت‌ترین، برای شبکه‌های تقریباً تمیز</string>
+    <string name="noize_mode_off">خاموش</string>
+    <string name="noize_mode_off_desc">بدون مبهم‌سازی — روی شبکه‌های با بازرسی معمولاً اتصال را می‌شکند</string>
+    <string name="swift_gool_location">کشور خروجی</string>
+
+    <!-- patch 097: SNI manager sheet -->
+    <string name="swift_sni_add">افزودن SNI</string>
+    <string name="sni_delete_title">این SNI حذف شود؟</string>
+    <string name="sni_delete_yes">حذف</string>
+    <string name="sni_exists">این هاست قبلاً ذخیره شده است</string>
+    <string name="sni_full">لیست پر است (۸ هاست)</string>
+    <string name="sni_invalid">نام هاست معتبر نیست</string>
 </resources>

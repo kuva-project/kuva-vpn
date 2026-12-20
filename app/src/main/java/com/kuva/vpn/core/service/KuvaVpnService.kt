@@ -737,12 +737,14 @@ class KuvaVpnService : VpnService() {
                 h3 = s.swiftH3,
                 scan = s.swiftScan,
                 fragment = s.swiftFragment,
-                noize = s.swiftNoize,
+                noizeMode = s.swiftNoizeMode,
+                scanMode = s.swiftScanMode,
                 sni = s.swiftSni,
                 psiphon = s.swiftPsiphon,
                 psiphonMode = s.swiftPsiphonMode,
                 psiphonRegion = s.swiftPsiphonCountry,
                 transport = s.swiftTransport,
+                goolCountry = s.swiftGoolCountry,
                 keepalive = s.swiftKeepalive,
             )
         ) {
@@ -903,12 +905,17 @@ class KuvaVpnService : VpnService() {
         // killed every attempt mid-scan (user log 2026-12-02: three
         // "network changed" restarts, none reaching validation). Their
         // window now matches the scan budget; masque keeps 30 s because
-        // its cached-identity path connects in seconds.
+        // its cached-identity path connects in seconds. patch 094: wrong on
+        // hostile networks (user log 2026-12-19): both cached gateways fail
+        // verify (5 s each) and the core falls into a fresh balanced scan
+        // (120 s budget); a 30 s gate killed every attempt mid-scan and the
+        // retry loop restarted the scan from zero forever. masque now gets
+        // the same scan-covering window wg/gool have.
         val swiftTransport = s.swiftTransport
         val holdMs = when {
             s.swiftPsiphon -> 90_000L
             swiftTransport != "masque" -> 125_000L
-            else -> 30_000L
+            else -> 150_000L
         }
         while (true) {
             // user tapped the connect button again during the (up to ~2 min)

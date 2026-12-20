@@ -83,6 +83,7 @@ import com.kuva.vpn.util.Formatters
 import com.kuva.vpn.ui.theme.Gold
 import com.kuva.vpn.ui.theme.GoldLight
 import com.kuva.vpn.ui.theme.StatusGray
+import com.kuva.vpn.ui.theme.ForestGreen
 import com.kuva.vpn.ui.theme.ForestGreenDeep
 import com.kuva.vpn.ui.theme.ForestGreenSoft
 import com.kuva.vpn.ui.theme.StatusGreen
@@ -126,6 +127,8 @@ fun DashboardScreen(
     val swiftPsiphon by viewModel.swiftPsiphon.collectAsStateWithLifecycle()
     val swiftPsiphonCountry by viewModel.swiftPsiphonCountry.collectAsStateWithLifecycle()
     val swiftPsiphonMode by viewModel.swiftPsiphonMode.collectAsStateWithLifecycle()
+    // patch 096: gool exit country (Server Location)
+    val goolCountry by viewModel.goolCountry.collectAsStateWithLifecycle()
     // patch 357: swift transport (masque / wireguard / gool)
     val swiftTransport by viewModel.swiftTransport.collectAsStateWithLifecycle()
 
@@ -136,6 +139,7 @@ fun DashboardScreen(
     var urCreating by remember { mutableStateOf(false) }
     var urCreateFailed by remember { mutableStateOf(false) }
     var showPsiphonCountrySheet by remember { mutableStateOf(false) }
+    var showGoolCountrySheet by remember { mutableStateOf(false) }
     // patch 377: UR exit-country sheet (URnetwork engine card row)
     val urCountries by viewModel.urnetCountries.collectAsStateWithLifecycle()
     val urCountryPicked by viewModel.urnetCountry.collectAsStateWithLifecycle()
@@ -231,6 +235,37 @@ fun DashboardScreen(
         }
     }
 
+    // patch 096: gool exit-country sheet (Server Location) — same sheet
+    // language as the psiphon country sheet: SheetRow + flagOf() emoji
+    if (showGoolCountrySheet) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showGoolCountrySheet = false }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    stringResource(R.string.swift_gool_location),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                // the core's NAT64 pool is exactly NL GB FI US (aether docs)
+                listOf("", "GB", "NL", "FI", "US").forEach { cc ->
+                    SheetRow(
+                        selected = goolCountry == cc,
+                        label = psiphonCountryName(cc, isFa),
+                        leading = if (cc.isBlank()) "\uD83C\uDF0D" else flagOf(cc),
+                        gold = Gold,
+                    ) {
+                        viewModel.setGoolCountryWithRestart(cc)
+                        showGoolCountrySheet = false
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
     if (showUrCountrySheet) {
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { showUrCountrySheet = false }) {
             Column(
@@ -739,6 +774,8 @@ fun DashboardScreen(
                     )
                 },
                 onPickCountry = { showPsiphonCountrySheet = true },
+                goolCountry = goolCountry,
+                onPickGoolCountry = { showGoolCountrySheet = true },
             )
             Spacer(Modifier.height(10.dp))
         }
@@ -1273,6 +1310,18 @@ private fun SheetRow(
     gold: androidx.compose.ui.graphics.Color,
     onPick: () -> Unit,
 ) {
+    // patch 096b: the picker dot now matches the free-config source radio
+    // (patch 372-a) — selected = animated gold orbit ring (shimmerGoldBorder,
+    // the same comet as the capsule rims) around a green-gradient core.
+    // POSITION unchanged: still the trailing dot at the row's end.
+    val orbitBrush = if (selected) shimmerGoldBorder() else null
+    val coreBrush = Brush.linearGradient(
+        listOf(
+            com.kuva.vpn.ui.theme.ForestGreenSoft,
+            com.kuva.vpn.ui.theme.ForestGreen,
+            com.kuva.vpn.ui.theme.ForestGreenDeep,
+        ),
+    )
     Row(
         Modifier
             .fillMaxWidth()
@@ -1289,13 +1338,16 @@ private fun SheetRow(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
         Spacer(Modifier.weight(1f))
-        // gold radio dot: filled gold core when picked, hollow ring otherwise
         androidx.compose.foundation.layout.Box(
             modifier = Modifier
                 .size(20.dp)
                 .drawBehind {
-                    if (selected) {
-                        drawCircle(color = gold, radius = size.minDimension / 2f - 3.dp.toPx())
+                    if (selected && orbitBrush != null) {
+                        drawCircle(brush = orbitBrush, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                        drawCircle(
+                            brush = coreBrush,
+                            radius = (size.minDimension / 2f - 4.dp.toPx()).coerceAtLeast(0f),
+                        )
                     } else {
                         drawCircle(
                             color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f),
@@ -1532,6 +1584,9 @@ private fun PsiphonCard(
     onToggle: () -> Unit,
     onPickMode: () -> Unit,
     onPickCountry: () -> Unit,
+    // patch 096: gool exit-country pin
+    goolCountry: String,
+    onPickGoolCountry: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -1553,6 +1608,60 @@ private fun PsiphonCard(
             }
 
             Spacer(Modifier.height(12.dp))
+            // patch 096c: gool no longer replaces the psiphon rows — the
+            // exit-country row is the FIRST row of the card (user layout),
+            // and the classic two-mode psiphon rows sit BELOW it (desktop
+            // parity): chain = user exit rides psiphon through the gool
+            // tunnel, reverse = the gool tunnel is dialled THROUGH psiphon
+            // and the exit stays the gool (WARP/NAT64) country
+            if (transport == "gool") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // 096l: gool-only title block 136dp (Server Location
+                    // fits); mirror 46 keeps the chip on the psiphon chip
+                    // line (182) WITHOUT touching the psiphon rows
+                    Row(
+                        Modifier.width(136.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.swift_gool_location),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                    // 096e: invisible mirror of the psiphon row leading
+                    // anatomy (3 + dot 9 + 6 + toggle slot 60 + 8 = 86dp):
+                    // the chip span starts at the SAME x as the psiphon
+                    // country chip, so both Auto chips share one vertical
+                    // line in every language
+                    Spacer(Modifier.width(46.dp))
+                    // patch 096d: chip anatomy = the psiphon country chip
+                    // (weighted span, CENTERED content, marquee for long names)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clickable(onClick = onPickGoolCountry),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (goolCountry.isBlank()) "\uD83C\uDF0D " + stringResource(R.string.psiphon_auto)
+                            else flagOf(goolCountry) + " " + psiphonCountryName(goolCountry, isFa),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = GoldLight,
+                            maxLines = 1,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE, repeatDelayMillis = 4000),
+                        )
+                    }
+                }
+                // 096f: row gap = the psiphon-to-reverse gap (15dp)
+                Spacer(Modifier.height(15.dp))
+            }
             // 357-g: title back INLINE with the toggles (original two-half
             // layout): "Psiphon  ● Off" right half, country chip left half
             // 358-c: BOTH psiphon rows share the SAME fixed 112dp title
@@ -1565,6 +1674,8 @@ private fun PsiphonCard(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 358-c/096l: ORIGINAL psiphon title block (112dp) —
+                // untouched by the gool layout work
                 Row(
                     Modifier.width(112.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1573,6 +1684,8 @@ private fun PsiphonCard(
                         stringResource(R.string.psiphon_title),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 4000),
                     )
                 }
                 // 358-o: gap 8 -> 3 — dot + On/Off sit 5dp closer to the
@@ -1585,18 +1698,25 @@ private fun PsiphonCard(
                         .background(if (on) Color(0xFF4CAF50) else Color(0xFFE53935))
                 )
                 Spacer(Modifier.width(6.dp))
-                Text(
-                    stringResource(if (on) R.string.psiphon_on else R.string.psiphon_off),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (on) Color(0xFF4CAF50) else Color(0xFFE53935),
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onToggle,
-                    ),
-                )
-                Spacer(Modifier.width(8.dp))
+                // 096g: fixed-width toggle slot — the country chip span
+                // starts at a CONSTANT x (no jump between On/Off, same in
+                // FA and EN); slot 60 -> 50 moves the shared chip line to 190
+                Box(Modifier.width(50.dp)) {
+                    Text(
+                        stringResource(if (on) R.string.psiphon_on else R.string.psiphon_off),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (on) Color(0xFF4CAF50) else Color(0xFFE53935),
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onToggle,
+                        ),
+                    )
+                }
+                // 096f: gap 8 -> 2 — leading anatomy sums to 80dp, matching
+                // the gool row mirror; On/Off slot keeps 60dp
+                Spacer(Modifier.width(2.dp))
                 // 358-p: chip touch region spans from here to the card's inner
                 // edge (18dp padding from the visible edge); the flag+country
                 // CONTENT is CENTERED inside that span. Touch bounds unchanged;
@@ -1632,7 +1752,8 @@ private fun PsiphonCard(
             val wgLocked = transport == "wireguard"
             val reverseLocked = wgLocked || !on
             val reverseOn = mode == "reverse" && on
-            Spacer(Modifier.height(12.dp))
+            // 096f: row gap 12 -> 15 (uniform rhythm across all three rows)
+            Spacer(Modifier.height(15.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1649,6 +1770,8 @@ private fun PsiphonCard(
                         fontWeight = FontWeight.SemiBold,
                         color = if (reverseLocked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                 else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE, repeatDelayMillis = 4000),
                     )
                 }
                 // 358-o: same 5dp shift toward line start (gap 8 -> 3)

@@ -284,7 +284,10 @@ class SwiftCoreManager @Inject constructor() {
         // anti-DPI controls (patch 216) — all default OFF, matching the
         // core's own defaults and PattNG's out-of-the-box behaviour
         fragment: Boolean = false,
-        noize: Boolean = false,
+        // patch 095: "auto" = per-engine default (masque/gool -> firewall,
+        // wg -> the core's own balanced); otherwise a picked profile that
+        // overrides every engine: firewall/aggressive/balanced/light/off
+        noizeMode: String = "auto",
         // custom MASQUE SNI; "" = core default (www.cloudflare.com on 2.4.0)
         sni: String = "",
         // patch 357: transport — "masque" (default), "wireguard" (direct
@@ -293,6 +296,8 @@ class SwiftCoreManager @Inject constructor() {
         transport: String = "masque",
         // patch 357: wireguard persistent keepalive seconds (wg + gool only)
         keepalive: Int = 5,
+        // patch 096: gool exit country ("" = Auto)
+        goolCountry: String = "",
     ): Boolean {
         if (process != null) return true
         val bin = binary(context) ?: run {
@@ -328,7 +333,19 @@ class SwiftCoreManager @Inject constructor() {
                 // pass --h2/--h3 explicitly, otherwise the core defaults to
                 // HTTP/3 which never connects on restricted networks
                 // (the same h3 stall we fixed for masque in patch 224)
-                "gool" -> { add("--gool"); add(h2h3) }
+                "gool" -> {
+                    add("--gool"); add(h2h3)
+                    // patch 096: exit-country pin (desktop 074g parity).
+                    // pinned -> --nat64 <CC> --exit-loc <CC>; the NAT64
+                    // pool is exactly NL GB FI US. auto -> --exit-loc !IR
+                    val gcc = goolCountry.trim().uppercase()
+                    if (gcc.length == 2 && gcc.all { it in 'A'..'Z' }) {
+                        add("--nat64"); add(gcc)
+                        add("--exit-loc"); add(gcc)
+                    } else {
+                        add("--exit-loc"); add("!IR")
+                    }
+                }
                 else -> { add("--masque"); add(h2h3) }
             }
             if (transport != "masque") { add("--keepalive"); add(keepalive.toString()) }
@@ -371,7 +388,17 @@ class SwiftCoreManager @Inject constructor() {
                     add("--psiphon-region"); add(cc)
                 }
             }
-            if (noize) { add("--noize"); add("firewall") }
+            // patch 095: real noize profile control. "off" sends nothing;
+            // "auto" keeps what always shipped (firewall on the MASQUE
+            // carriers — green on the user's network 2026-12-19 — and the
+            // core's own default on wg, which is balanced)
+            when (noizeMode) {
+                "off" -> { }
+                "auto" -> if (transport != "wireguard") { add("--noize"); add("firewall") }
+                "firewall", "aggressive", "balanced", "light" -> {
+                    add("--noize"); add(noizeMode)
+                }
+            }
             add("-4")
             add("--quick-reconnect")
             // custom MASQUE SNI (patch 216): passed only when the user set

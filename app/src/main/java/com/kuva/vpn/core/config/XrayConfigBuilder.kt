@@ -136,6 +136,17 @@ object XrayConfigBuilder {
         // Iranian sites & IPs -> DIRECT (v2rayNG/v2Box "bypass Iran" parity).
         // BEFORE the proxy rules so they win; domains match via TUN sniffing.
         if (opts.bypassIran) {
+            // PATCH 092a: literal CDN CIDRs FIRST — Sotoon (Hezardastan) hosts
+            // several Iranian services (e.g. hoosha.ai); bundled geoip.dat
+            // predates their 2024-11 allocation, so without these literals the
+            // traffic goes into the tunnel and the site 403s ("vpn provider
+            // blocked"). Literal CIDRs are database-independent (same pattern
+            // as the bypass-LAN rule above). Desktop parity: patches 089/090.
+            rules.put(JSONObject()
+                .put("type", "field")
+                .put("ip", JSONArray(listOf(
+                    "185.166.104.0/22", "194.34.160.0/22")))
+                .put("outboundTag", "direct"))
             rules.put(JSONObject()
                 .put("type", "field")
                 .put("domain", JSONArray(listOf("ext:geosite.dat:CATEGORY-IR")))

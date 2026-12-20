@@ -3,6 +3,8 @@ package com.kuva.vpn.ui
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.content.Context
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -30,6 +32,17 @@ import javax.inject.Inject
  */
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
+
+    // PATCH 092c: cap system font scale inside the app at 1.1x. Users with
+    // large system fonts (XL/XXL on MIUI, Accessibility slider up to 2.0)
+    // got overlapping/clipped Compose layouts. attachBaseContext runs before
+    // everything (theme, setContent), so the whole app is capped in one place.
+    // Nothing else uses the overridden config; density/locales stay untouched.
+    override fun attachBaseContext(base: Context) {
+        val cfg = Configuration(base.resources.configuration)
+        if (cfg.fontScale > 1.1f) cfg.fontScale = 1.1f
+        super.attachBaseContext(base.createConfigurationContext(cfg))
+    }
 
     @Inject lateinit var vpnControl: VpnControl
     @Inject lateinit var settings: SettingsRepository
