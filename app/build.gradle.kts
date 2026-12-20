@@ -1,4 +1,4 @@
-plugins {
+﻿plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
@@ -16,8 +16,8 @@ android {
         applicationId = "com.kuva.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.4.0"
+        versionCode = 17
+        versionName = "1.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         ndk {
@@ -49,7 +49,7 @@ android {
 
     signingConfigs {
         create("release") {
-            // Supply securely via ~/.gradle/gradle.properties or env vars — never commit secrets.
+            // Supply securely via ~/.gradle/gradle.properties or env vars â€” never commit secrets.
             val ks = System.getenv("KUVA_KEYSTORE") ?: project.findProperty("KUVA_KEYSTORE") as String?
             val ksp = System.getenv("KUVA_KEYSTORE_PASSWORD") ?: project.findProperty("KUVA_KEYSTORE_PASSWORD") as String?
             val ka = System.getenv("KUVA_KEY_ALIAS") ?: project.findProperty("KUVA_KEY_ALIAS") as String?
@@ -91,7 +91,7 @@ android {
 
 
     // lintVital downloads lint-gradle from dl.google.com which is unreachable
-    // from Iran without a VPN — skip lint for release builds entirely (AGP 8.x).
+    // from Iran without a VPN â€” skip lint for release builds entirely (AGP 8.x).
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -154,11 +154,11 @@ androidComponents {
                 "armeabi-v7a" -> 2
                 "arm64-v8a" -> 3
                 // stays 5 (was x86<5): x86_64 users must keep their upgrade path
-                // — a lower code would be a downgrade and block installing over v1.2.0
+                // â€” a lower code would be a downgrade and block installing over v1.2.0
                 "x86_64" -> 5
                 else -> 1
             }
-            // +5 v1.1.0, +6 v1.1.1, +7 v1.2.0, +8 v1.2.1, +9 v1.2.2, +10 v1.2.3, +11 v1.2.4, +12 v1.2.5, +13 v1.2.7-play (1012 burned by the SDK-35 draft), +14 v1.2.7-play-r2 (1014 burned — superseded before upload), +15 v1.2.7-play-r3 (patch 283 — persistent dashboard update banner opens the Play page; in-app update UI removed from Settings) +19 v1.3.0 (patches 355-363: WireGuard/Gool transports, faster pings, geo refresh, tab drag, crash evidence, organic nav bar, header memory) — +21 v1.3.1 (patch 369-d: mode-aware content bottom padding - 110dp button nav / 62dp gesture) installs over all older ones
+            // +5 v1.1.0, +6 v1.1.1, +7 v1.2.0, +8 v1.2.1, +9 v1.2.2, +10 v1.2.3, +11 v1.2.4, +12 v1.2.5, +13 v1.2.7-play (1012 burned by the SDK-35 draft), +14 v1.2.7-play-r2 (1014 burned â€” superseded before upload), +15 v1.2.7-play-r3 (patch 283 â€” persistent dashboard update banner opens the Play page; in-app update UI removed from Settings) +19 v1.3.0 (patches 355-363: WireGuard/Gool transports, faster pings, geo refresh, tab drag, crash evidence, organic nav bar, header memory) â€” +21 v1.3.1 (patch 369-d: mode-aware content bottom padding - 110dp button nav / 62dp gesture) installs over all older ones
             // release 1.4.0: offset bumped 21 -> 22 (every release moves the
             // whole scheme +1 so per-ABI codes never collide between versions)
             output.versionCode.set(code * 1000 + 22)
