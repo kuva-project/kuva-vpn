@@ -29,3 +29,12 @@ platform-tools*.zip
 *.keystore
 *.jks
 keystore.properties
+# --- sync guards (cleanup 2026-12-26) ---
+/patch-09*/
+/patch-100/
+Build.ps1
+repair2.ps1
+mapping-*.txt
+/User Guide*.pdf
+/strings.xml
+/art/screenshots/
