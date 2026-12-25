@@ -394,7 +394,7 @@ class SwiftCoreManager @Inject constructor() {
             // core's own default on wg, which is balanced)
             when (noizeMode) {
                 "off" -> { }
-                "auto" -> if (transport != "wireguard") { add("--noize"); add("firewall") }
+                "auto" -> if (transport == "wireguard") { add("--noize"); add("aggressive") } else { add("--noize"); add("firewall") }
                 "firewall", "aggressive", "balanced", "light" -> {
                     add("--noize"); add(noizeMode)
                 }
@@ -404,7 +404,15 @@ class SwiftCoreManager @Inject constructor() {
             // custom MASQUE SNI (patch 216): passed only when the user set
             // one; empty keeps the core's default (www.cloudflare.com)
             // patch 357: masque handshake SNI — meaningless on wg/gool
-            if (transport == "masque" && sni.isNotBlank()) { add("--masque-sni"); add(sni) }
+            // patch 100 (Irancell test): Aether 2.5.0 changed the default
+            // MASQUE SNI to www.cloudflare.com; Irancell DPI kills those
+            // sessions mid-flow (handshake green, data stalled ~40 s in).
+            // Send the official WARP client name (the 2.4.0 behaviour)
+            // whenever the user picked no custom SNI.
+            if (transport == "masque") {
+                add("--masque-sni")
+                add(if (sni.isNotBlank()) sni else "consumer-masque.cloudflareclient.com")
+            }
             // patch 220: the --bind proxy ALWAYS exits via WARP. In chain
             // mode that would silently send user traffic out of the WARP
             // exit (IR-geolocated on Hamrah-Aval, 2026-11-16) while the
@@ -425,6 +433,10 @@ class SwiftCoreManager @Inject constructor() {
             val pb = ProcessBuilder(args)
             pb.directory(cfgDir)
             pb.environment()["HOME"] = cfgDir.absolutePath
+            // patch 100 (Irancell test): tighter h2 keepalive so a stalled
+            // flow is dropped and reconnected in ~12 s instead of ~20 s
+            pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_SECS"] = "10"
+            pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_TIMEOUT_SECS"] = "12"
             if (psiphon) {
                 // The core spawns psiphon-tunnel-core as a helper process. We
                 // ship it per-ABI as libpt.so so Android's package installer
