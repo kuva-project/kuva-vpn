@@ -228,7 +228,7 @@ class MyConfigViewModel @Inject constructor(
      *  configs only run on Xray) and stop any live tunnel before starting. */
     fun connect(id: Long) = viewModelScope.launch {
         repo.select(id)
-        if (settingsRepo.settings.first().engineMode == "swift") {
+        if (settingsRepo.settings.first().engineMode != "xray") {
             settingsRepo.setEngineMode("xray")
             when (connRepo.state.value) {
                 is com.kuva.vpn.domain.model.ConnectionState.Connected,
