@@ -435,8 +435,22 @@ class SwiftCoreManager @Inject constructor() {
             pb.environment()["HOME"] = cfgDir.absolutePath
             // patch 100 (Irancell test): tighter h2 keepalive so a stalled
             // flow is dropped and reconnected in ~12 s instead of ~20 s
-            pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_SECS"] = "10"
-            pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_TIMEOUT_SECS"] = "12"
+            // patch 101b: battery-aware keepalive, chosen ONLY at core start
+            // (never changed mid-session — the tunnel must never bounce).
+            // Screen ON (app visible OR backgrounded with display on, user
+            // actively using the phone): tight 10/12 s. Screen OFF: loose
+            // 20/30 s — the radio wakes half as often, real background
+            // battery savings for always-on users.
+            val screenOff = runCatching {
+                (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+            }.getOrDefault(true).not()
+            if (screenOff) {
+                pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_SECS"] = "20"
+                pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_TIMEOUT_SECS"] = "30"
+            } else {
+                pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_SECS"] = "10"
+                pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_TIMEOUT_SECS"] = "12"
+            }
             if (psiphon) {
                 // The core spawns psiphon-tunnel-core as a helper process. We
                 // ship it per-ABI as libpt.so so Android's package installer

@@ -86,9 +86,20 @@ class ConfigTester @Inject constructor(
     ) = coroutineScope {
         // native core must be initialized before measureOutboundDelay can work
         runCatching { xray.initCoreEnv(appContext) }
-        val verdicts = profiles.map { p ->
-            async(Dispatchers.IO) { p.id to tcpAlive(p) }
-        }.awaitAll()
+        // patch 101b: battery-aware parallelism cap. Screen ON = unchanged
+        // (full speed, the user is waiting). Screen OFF (run continues in the
+        // background): halve every parallel stage so the radio/CPU peak — the
+        // battery-expensive part — never doubles up while nobody is watching.
+        val screenOff = runCatching {
+            (appContext.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        }.getOrDefault(true).not()
+        val batchStage1 = if (screenOff) 32 else profiles.size.coerceAtLeast(1)
+        val batchStage2 = if (screenOff) 8 else 16
+        val verdicts = profiles.chunked(batchStage1).flatMap { chunk ->
+            chunk.map { p ->
+                async(Dispatchers.IO) { p.id to tcpAlive(p) }
+            }.awaitAll()
+        }
         verdicts.filter { !it.second }.forEach { onResult(it.first, -1) }
         // Stage 2 — relay delay through the core, 12 workers in PARALLEL.
         // Each worker builds its config on a DISTINCT test port (10812..10823):
@@ -100,7 +111,7 @@ class ConfigTester @Inject constructor(
         // 2 s still leaves a wide margin); a leaked native call dies on its
         // own shortly after and the port is free again by the next round.
         val alive = profiles.filter { p -> verdicts.any { it.first == p.id && it.second } }
-        alive.chunked(16).forEach { chunk ->
+        alive.chunked(batchStage2).forEach { chunk ->
             // cooperative cancellation between chunks: stopped ping leaves
             // the not-yet-tested rows untested (pingMs stays null)
             if (shouldCancel?.invoke() == true) return@forEach
