@@ -144,6 +144,117 @@ fun DashboardScreen(
     val urCountries by viewModel.urnetCountries.collectAsStateWithLifecycle()
     val urCountryPicked by viewModel.urnetCountry.collectAsStateWithLifecycle()
     var showUrCountrySheet by remember { mutableStateOf(false) }
+    // patch 101: battery exemption auto-prompt. MIUI auto-reverts manual
+    // "No restrictions" back to Battery saver on every VPN connect (user
+    // report 2026-12-27), which kills the service in Doze -> reconnect
+    // loop -> the exact "high battery drain" complaints. The official
+    // REQUEST_IGNORE_BATTERY_OPTIMIZATIONS dialog grants a system-level
+    // exemption that MIUI does NOT auto-revert, so prompt for it once per
+    // app open when the exemption is missing.
+    val ctx101 = androidx.compose.ui.platform.LocalContext.current
+    val isFa101 = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
+    var showBatteryPrompt by remember { mutableStateOf(false) }
+    // patch 101v3: show the exemption prompt ONCE per install. MIUI keeps
+    // reverting the exemption flag on every connect, so keying the prompt on
+    // isIgnoringBatteryOptimizations made it re-appear on every app open —
+    // infuriating (user report 2026-12-27). A persisted SharedPreferences
+    // flag turns it into a one-shot onboarding nudge; the manual path stays
+    // in Settings for anyone who wants it later.
+    var showMiuiStep by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val prefs = ctx101.getSharedPreferences("kuva_battery_101", android.content.Context.MODE_PRIVATE)
+        val pm = ctx101.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        if (!prefs.getBoolean("prompt_done", false) &&
+            !pm.isIgnoringBatteryOptimizations(ctx101.packageName)) {
+            kotlinx.coroutines.delay(2500)   // let the dashboard settle first
+            showBatteryPrompt = true
+        }
+    }
+    // patch 101v2: Xiaomi second step — PowerKeeper keeps its OWN per-app
+    // battery mode and auto-reverts "No restrictions" on every VPN connect
+    // even with the system exemption granted. Deep-link straight into
+    // PowerKeeper's per-app battery screen so the user can set it in one tap.
+    if (showMiuiStep) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showMiuiStep = false },
+            title = { Text(if (isFa101) "\u062a\u0646\u0637\u06cc\u0645 \u0628\u0627\u062a\u0631\u06cc MIUI" else "MIUI battery setting") },
+            text = { Text(if (isFa101)
+                "\u0631\u0648\u06cc \u06af\u0648\u0634\u06cc\u200c\u0647\u0627\u06cc \u0634\u06cc\u0627\u0626\u0648\u0645\u06cc\u060c \u0645\u062f\u06cc\u0631 \u0628\u0627\u062a\u0631\u06cc MIUI \u062c\u062f\u0627 \u0627\u0632 \u0627\u0633\u062a\u062b\u0646\u0627\u06cc \u0633\u06cc\u0633\u062a\u0645\u060c \u062a\u0646\u0638\u06cc\u0645 \u062e\u0648\u062f\u0634 \u0631\u0627 \u062f\u0627\u0631\u062f. \u062f\u0631 \u0635\u0641\u062d\u0647\u0650 \u0628\u0627\u0632\u0634\u062f\u0647\u060c \u06af\u0632\u06cc\u0646\u0647\u0650 \u00ab\u0628\u062f\u0648\u0646 \u0645\u062d\u062f\u0648\u062f\u06cc\u062a\u00bb \u0631\u0627 \u0627\u0646\u062a\u062e\u0627\u0628 \u06a9\u0646\u06cc\u062f."
+                else
+                "On Xiaomi, MIUI's own battery manager ignores the system exemption. In the screen that opens, pick \u201cNo restrictions\u201d for KUVA.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    showMiuiStep = false
+                    val pk = runCatching {
+                        ctx101.startActivity(
+                            android.content.Intent().setComponent(
+                                android.content.ComponentName(
+                                    "com.miui.powerkeeper",
+                                    "com.miui.powerkeeper.ui.HiddenAppsConfigActivity",
+                                )
+                            ).putExtra("package_name", ctx101.packageName)
+                             .putExtra("package_label", "KUVA")
+                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                    if (pk.isFailure) {
+                        // fallback: the app's system details page (battery section)
+                        runCatching {
+                            ctx101.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:" + ctx101.packageName),
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                }) { Text(if (isFa101) "\u0628\u0627\u0632 \u06a9\u0646" else "Open") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showMiuiStep = false }) {
+                    Text(if (isFa101) "\u0628\u0639\u062f\u0627\u064b" else "Later") }
+            },
+        )
+    }
+    if (showBatteryPrompt) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showBatteryPrompt = false },
+            title = { Text(if (isFa101) "\u0628\u0647\u06cc\u0646\u0647\u200c\u0633\u0627\u0632\u06cc \u0628\u0627\u062a\u0631\u06cc" else "Battery optimization") },
+            text = { Text(if (isFa101)
+                "\u0628\u0631\u0627\u06cc \u062c\u0644\u0648\u06af\u06cc\u0631\u06cc \u0627\u0632 \u0642\u0637\u0639\u200c\u0648\u0648\u0635\u0644 \u0627\u062a\u0635\u0627\u0644 \u0648 \u0645\u0635\u0631\u0641 \u0627\u0636\u0627\u0641\u0647\u200c\u06cc \u0628\u0627\u062a\u0631\u06cc\u060c \u0627\u062c\u0627\u0632\u0647\u0650 \u0627\u062c\u0631\u0627\u06cc \u0628\u062f\u0648\u0646 \u0645\u062d\u062f\u0648\u062f\u06cc\u062a \u0631\u0627 \u0628\u062f\u0647\u06cc\u062f."
+                else
+                "Allow KUVA to run unrestricted so Android does not kill the VPN in the background. This prevents reconnect loops and the extra battery drain they cause.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    showBatteryPrompt = false
+                    ctx101.getSharedPreferences("kuva_battery_101", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("prompt_done", true).apply()
+                    // patch 101v2: on Xiaomi the PowerKeeper layer ignores the
+                    // system exemption and auto-reverts on every connect, so
+                    // chain the direct PowerKeeper screen right after Allow
+                    if (android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true))
+                        showMiuiStep = true
+                    runCatching {
+                        ctx101.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                android.net.Uri.parse("package:" + ctx101.packageName),
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                }) { Text(if (isFa101) "\u0627\u062c\u0627\u0632\u0647 \u0628\u062f\u0647" else "Allow") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    showBatteryPrompt = false
+                    ctx101.getSharedPreferences("kuva_battery_101", android.content.Context.MODE_PRIVATE)
+                        .edit().putBoolean("prompt_done", true).apply()
+                }) {
+                    Text(if (isFa101) "\u0628\u0639\u062f\u0627\u064b" else "Later") }
+            },
+        )
+    }
+
     // patch 382: live provider dots
     val provTick by viewModel.provTick.collectAsStateWithLifecycle()
     // 377-a: engineMode is declared further down — read the flow directly
