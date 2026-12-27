@@ -8,6 +8,7 @@ plugins {
 }
 
 android {
+    ndkVersion = "30.0.16248370"
     namespace = "com.kuva.vpn"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
