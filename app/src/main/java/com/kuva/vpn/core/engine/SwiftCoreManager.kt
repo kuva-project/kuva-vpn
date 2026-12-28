@@ -797,6 +797,13 @@ class SwiftCoreManager @Inject constructor() {
             // DateTimeFormatter is thread-safe — both drain threads call this.
             val stamp = IRAN_LOG_TIME.format(java.time.ZonedDateTime.now(IRAN_ZONE))
             file.appendText("[$stamp] $line\n")
+            // patch 107: mirror every core line into logcat under the
+            // KuvaSwift tag. Bug reports attach logcat_crash.txt, which never
+            // contained the core's own output (swift.log lives in app-private
+            // storage) — the 2026-12-28 second-tester report arrived without
+            // swift.log and was unusable. Logcat line limit is ~4 KB, so cap
+            // the mirrored line; the full text stays in swift.log.
+            Log.i(TAG, line.take(3000))
         }
     }
 
