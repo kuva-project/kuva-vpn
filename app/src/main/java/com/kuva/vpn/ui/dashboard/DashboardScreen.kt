@@ -630,7 +630,10 @@ fun DashboardScreen(
         // installs (system installer dialog at the end); Play installs
         // still go to the Play Store page; any failure falls back to the
         // GitHub releases page. Taps are ignored while a download runs.
-        var updateProgress by remember { mutableStateOf<Int?>(null) }
+        // patch 113: progress is the updater's own StateFlow - survives
+        // language/theme recreation (remember{} was wiped on recreate,
+        // which lost the running download).
+        val updateProgress by com.kuva.vpn.core.update.GitHubUpdater.updateProgress.collectAsState()
         androidx.compose.animation.AnimatedVisibility(visible = appUpdateLatest != null) {
             UpdateBanner(
                 progress = updateProgress,
@@ -639,8 +642,8 @@ fun DashboardScreen(
                         com.kuva.vpn.core.update.GitHubUpdater.startBannerUpdate(
                             exitContext,
                             com.kuva.vpn.BuildConfig.VERSION_NAME,
-                            onProgress = { p -> updateProgress = p },
-                            onDone = { updateProgress = null },
+                            onProgress = { },
+                            onDone = { },
                         )
                     }
                 },

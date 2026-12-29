@@ -93,6 +93,10 @@ class KuvaVpnService : VpnService() {
     @Volatile private var switching = false
 
     override fun onCreate() {
+        // patch 126C: urnet log lives exactly one app run - wipe at start.
+        // (onDestroy is skipped by Android on swipe; this is reliable.)
+        // patch 127: urnet is injected after onCreate - guard first
+        // patch 136b: service-side wipe removed - app-open wipe only
         super.onCreate()
         xray.initCoreEnv(applicationContext)
         registerNetworkWatcher()
@@ -130,6 +134,8 @@ class KuvaVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        // patch 118: wipe the urnet log on teardown
+        // patch 136b: service-side wipe removed - app-open wipe only
         unregisterNetworkWatcher()
         pendingReconnect?.cancel()
         serviceScope.cancel()
@@ -239,6 +245,7 @@ class KuvaVpnService : VpnService() {
     private suspend fun connectUrnet(profile: Profile) {
         val s = settings.current
         // patch 381: the status bar names the UR ENGINE, not Swift/config
+        // patch 119: fresh urnet log per connection attempt
         notifier.notifyConnectingUrnet()
         connectionRepo.setState(ConnectionState.SwiftConnecting(profile.name, 0))
 
@@ -553,7 +560,15 @@ class KuvaVpnService : VpnService() {
         userDisconnected = false
         val s = settings.current
         // patch 236: session start marker in swift.log (engine + profile)
-        swift.serviceLog("connect requested — engine=${s.engineMode}, profile=${profile.name}")
+        // patch 114: profile name only for the config-driven engine (xray).
+            // With swift/urnet the selected Xray config is NOT used by the
+            // connection, so printing its name misled (USA config name
+            // beside engine=swift while the exit was IR).
+            if (s.engineMode == "xray") {
+                swift.serviceLog("connect requested - engine=xray, profile=${profile.name}")
+            } else {
+                swift.serviceLog("connect requested - engine=${s.engineMode}")
+            }
         // Kuva Swift: the bundled MASQUE core replaces Xray entirely; the
         // TUN -> SOCKS pipeline below is identical for both engines.
         if (s.engineMode == "swift") {
@@ -569,6 +584,12 @@ class KuvaVpnService : VpnService() {
         connectionRepo.setState(ConnectionState.Connecting(profile.name, profile.id))
 
         // 1. full Xray config
+        // patch 119: also wipe the status log + last export snapshot
+        // (the viewer shows both; neither was ever deleted) and the urnet log.
+        runCatching {
+            java.io.File(java.io.File(applicationContext.cacheDir, "logs"), "xray.log").delete()
+            java.io.File(java.io.File(applicationContext.cacheDir, "exports"), "kuva_xray_log.txt").delete()
+        }
         // wipe previous session's core logs: the shared snapshot must reflect
         // exactly the LAST connection attempt (e.g. one failed Google signup).
         runCatching {
@@ -734,7 +755,8 @@ class KuvaVpnService : VpnService() {
         if (!swift.start(
                 applicationContext,
                 bindPort = s.socksPort,
-                h3 = s.swiftH3,
+                h3 = s.swiftH3Mode != "h2",
+                h3Mode = s.swiftH3Mode,
                 scan = s.swiftScan,
                 fragment = s.swiftFragment,
                 noizeMode = s.swiftNoizeMode,
@@ -1345,6 +1367,17 @@ class KuvaVpnService : VpnService() {
             android.util.Log.w(TAG, "swift health probe failed (streak=$failStreak): $reason")
             swift.serviceLog("health probe failed (streak=$failStreak, reason: $reason)")
             if (failStreak < 3) continue
+            // patch 111: judge BEFORE declaring death — one real end-to-end
+            // probe through the tunnel (10s). Alive = false alarm (Hamrah-
+            // Aval killed the probe path while the data plane was fine);
+            // dead = zombie tunnel, straight to the watchdog path.
+            if (swift.tunnelAlive(settings.current.socksPort, 10_000)) {
+                android.util.Log.i(TAG, "swift arbiter probe OK — tunnel alive, probe path false alarm")
+                swift.serviceLog("arbiter: tunnel alive (real data confirmed) — ignoring probe streak")
+                failStreak = 0
+                continue
+            }
+            android.util.Log.w(TAG, "swift arbiter probe dead — zombie tunnel confirmed")
             tunnelWatchdogActive = true
             try {
                 android.util.Log.w(TAG, "swift tunnel dead silently — waiting for the core's own reconnect")
@@ -1416,7 +1449,7 @@ class KuvaVpnService : VpnService() {
         pendingReconnect = serviceScope.launch {
             // debounce: both onLost(old) and onAvailable(new) fire on a switch;
             // give the stack a moment so establish() binds to the fresh network
-            delay(1500)
+            delay(3000)
             val profile = lastProfile ?: return@launch
             if (userDisconnected || connectedNow || coreController != null) return@launch
             android.util.Log.i(TAG, "auto-reconnect: restarting VPN on new network")

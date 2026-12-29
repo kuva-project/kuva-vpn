@@ -100,6 +100,7 @@ class GitHubUpdater @Inject constructor() {
             onProgress: (Int) -> Unit,
             onDone: () -> Unit,
         ) {
+            val ctx = appCtx(ctx) // patch 113: never hold the Activity
             val fromPlay = runCatching {
                 if (Build.VERSION.SDK_INT >= 30) {
                     ctx.packageManager.getInstallSourceInfo(ctx.packageName)
@@ -112,6 +113,7 @@ class GitHubUpdater @Inject constructor() {
             }.getOrDefault(false)
             if (fromPlay) {
                 openPlayStore(ctx)
+                _updateProgress.value = null
                 onDone()
                 return
             }
@@ -125,7 +127,7 @@ class GitHubUpdater @Inject constructor() {
                         r.assetUrl,
                         r.assetName ?: "KUVAVpn-update.apk",
                         ctx,
-                    ) { p -> onProgress(p) }
+                    ) { p -> _updateProgress.value = p }
                     // commits the session; the system confirm dialog opens
                     self.install(apk, ctx)
                     true
@@ -134,6 +136,7 @@ class GitHubUpdater @Inject constructor() {
                     openGitHubReleases(ctx)
                     false
                 }
+                _updateProgress.value = null
                 onDone()
                 if (ok) Log.i(TAG, "in-app update handed to system installer")
             }
@@ -144,7 +147,15 @@ class GitHubUpdater @Inject constructor() {
         const val PREFS_SELF_UPDATE = "kuva_self_update"
         const val KEY_PENDING = "pending_self_update"
 
-        private const val TAG = "KuvaUpdater"
+                /** patch 113: download progress lives here, NOT in the dashboard
+         *  composition - language/theme changes recreate the activity but
+         *  this flow (and the running download) are unaffected. */
+        private val _updateProgress = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+        val updateProgress: kotlinx.coroutines.flow.StateFlow<Int?> = _updateProgress
+
+        private fun appCtx(ctx: android.content.Context): android.content.Context =
+            ctx.applicationContext
+private const val TAG = "KuvaUpdater"
         private const val CONNECT_TIMEOUT = 10_000
         private const val READ_TIMEOUT = 30_000
     }

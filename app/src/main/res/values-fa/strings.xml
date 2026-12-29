@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Common -->
     <string name="ok">تأیید</string>
@@ -312,10 +312,8 @@
     <string name="kill_switch_desc">اگر تونل قطع شود همه ترافیک مسدود می‌شود (اندروید ۱۰ به بالا)</string>
     <string name="ipv6">پشتیبانی IPv6</string>
     <string name="brand_theme">تم</string>
-    <string name="brand_theme_default">پیش‌فرض</string>
-    <string name="brand_theme_default_desc">پالت طلایی و سبز برند (فعلی)</string>
-    <string name="brand_theme_blue_silver">آبی / نقره‌ای</string>
-    <string name="brand_theme_blue_silver_desc">نقره‌ای براق و شارپ روی آبی فولادی تیره</string>
+    <string name="brand_theme_default">کووا (پیشفرض)</string>
+    <string name="brand_theme_default_desc">سبز جنگلی عمیق با فلز طلایی</string>
     <string name="split_tunneling">تقسیم تونل</string>
     <string name="stats_enabled">آمار ترافیک</string>
     <string name="clear_cache">پاک کردن حافظه نهان</string>
@@ -444,4 +442,14 @@
     <string name="sni_exists">این هاست قبلاً ذخیره شده است</string>
     <string name="sni_full">لیست پر است (۸ هاست)</string>
     <string name="sni_invalid">نام هاست معتبر نیست</string>
+    <string name="brand_theme_blue_silver">فولاد</string>
+    <string name="brand_theme_blue_silver_desc">آبی فولادی عمیق با فلز نقره‌ای براق — تیز و مدرن</string>
+    <string name="brand_theme_ocean">اقیانوس</string>
+    <string name="brand_theme_ocean_desc">سرمه‌ای عمیق با فلز فیروزه‌ای براق — تکنیکال و خنک</string>
+    <string name="brand_theme_crimson">یاقوت</string>
+    <string name="brand_theme_crimson_desc">زرشکی عمیق با فلز رزگلد گرم — لوکس</string>
+    <string name="brand_theme_violet">بنفشه</string>
+    <string name="brand_theme_violet_desc">بنفش عمیق با فلز آمتیست درخشان</string>
+    <string name="brand_theme_emerald">زمرد</string>
+    <string name="brand_theme_emerald_desc">زمرد تیره با فلز پلاتین بی‌رنگ</string>
 </resources>

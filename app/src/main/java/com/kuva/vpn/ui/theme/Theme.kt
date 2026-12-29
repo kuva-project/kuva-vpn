@@ -53,6 +53,46 @@ private val SilMetalDark = Color(0xFF8A94A3)
 private val SilMetalCore = Color(0xFFFFFFFF)
 private val Frost = Color(0xFFE8EDF4)
 
+// raw colors: OCEAN — deep navy bodies + bright turquoise metal (patch 137)
+private val OcnBody = Color(0xFF0A1F33)       // ForestGreen slot: mid navy
+private val OcnBodyDeep = Color(0xFF06121E)   // ForestGreenDeep slot: darkest navy
+private val OcnBodySoft = Color(0xFF155E77)   // ForestGreenSoft slot: teal-navy stop
+private val OcnMetal = Color(0xFF38C7E8)      // Gold slot: bright turquoise (M3 primary, rims)
+private val OcnMetalLight = Color(0xFF8FE8FF) // GoldLight slot: icy highlight
+private val OcnMetalDark = Color(0xFF1B7E9C)  // GoldDark slot: dim turquoise
+private val OcnMetalCore = Color(0xFFE4F8FF)  // ShimmerCore slot: hottest ice spark
+private val OcnOnBody = Color(0xFFCFF0FF)     // Cream slot: text on navy fill
+
+// raw colors: CRIMSON / ROSE GOLD — deep wine bodies + warm rose-gold metal (patch 138)
+private val CriBody = Color(0xFF3A0E1A)       // mid wine
+private val CriBodyDeep = Color(0xFF1C060D)   // darkest maroon
+private val CriBodySoft = Color(0xFF5E1C2C)   // lighter wine stop
+private val CriMetal = Color(0xFFE8A0A8)      // rose gold (M3 primary, rims)
+private val CriMetalLight = Color(0xFFF5C6CB) // rose highlight
+private val CriMetalDark = Color(0xFFA86070)  // dim rose
+private val CriMetalCore = Color(0xFFFFF0E8)  // hottest rose spark
+private val CriOnBody = Color(0xFFFFE9EE)     // text on wine fill
+
+// raw colors: VIOLET / AMETHYST — deep violet bodies + amethyst metal (patch 138)
+private val VioBody = Color(0xFF2A1240)       // mid violet
+private val VioBodyDeep = Color(0xFF150A22)   // darkest violet
+private val VioBodySoft = Color(0xFF4A2A6E)   // lighter violet stop
+private val VioMetal = Color(0xFFC9A0FF)      // amethyst (M3 primary, rims)
+private val VioMetalLight = Color(0xFFE0C7FF) // amethyst highlight
+private val VioMetalDark = Color(0xFF8C6AB8)  // dim amethyst
+private val VioMetalCore = Color(0xFFF3EAFF)  // hottest amethyst spark
+private val VioOnBody = Color(0xFFEDE0FF)     // text on violet fill
+
+// raw colors: EMERALD / PLATINUM — emerald bodies + colorless platinum metal (patch 138)
+private val EmrBody = Color(0xFF0E2A20)       // mid emerald
+private val EmrBodyDeep = Color(0xFF06140F)   // darkest emerald
+private val EmrBodySoft = Color(0xFF1C5038)   // lighter emerald stop
+private val EmrMetal = Color(0xFFB8D8C8)      // platinum (M3 primary, rims)
+private val EmrMetalLight = Color(0xFFD8F0E4) // platinum highlight
+private val EmrMetalDark = Color(0xFF7FA893)  // dim platinum
+private val EmrMetalCore = Color(0xFFFFFFFF)  // hottest platinum spark
+private val EmrOnBody = Color(0xFFE4F2EB)     // text on emerald fill
+
 val DefaultBrandPalette = KuvaBrandPalette(
     DefGreen, DefGreenDeep, DefGreenSoft,
     DefMetal, DefMetalLight, DefMetalDark, DefMetalCore, DefOnMetalSoft,
@@ -63,6 +103,26 @@ val BlueSilverBrandPalette = KuvaBrandPalette(
     SilMetal, SilMetalLight, SilMetalDark, SilMetalCore, Frost,
 )
 
+val OceanBrandPalette = KuvaBrandPalette(
+    OcnBody, OcnBodyDeep, OcnBodySoft,
+    OcnMetal, OcnMetalLight, OcnMetalDark, OcnMetalCore, OcnOnBody,
+)
+
+val CrimsonBrandPalette = KuvaBrandPalette(
+    CriBody, CriBodyDeep, CriBodySoft,
+    CriMetal, CriMetalLight, CriMetalDark, CriMetalCore, CriOnBody,
+)
+
+val VioletBrandPalette = KuvaBrandPalette(
+    VioBody, VioBodyDeep, VioBodySoft,
+    VioMetal, VioMetalLight, VioMetalDark, VioMetalCore, VioOnBody,
+)
+
+val EmeraldBrandPalette = KuvaBrandPalette(
+    EmrBody, EmrBodyDeep, EmrBodySoft,
+    EmrMetal, EmrMetalLight, EmrMetalDark, EmrMetalCore, EmrOnBody,
+)
+
 /** Active brand theme id — set on app start from DataStore and instantly from the Settings card. */
 object KuvaBrand {
     private val _id = mutableStateOf("default")
@@ -70,7 +130,14 @@ object KuvaBrand {
         get() = _id.value
         set(v) { _id.value = v }
     val current: KuvaBrandPalette
-        get() = if (_id.value == "blue_silver") BlueSilverBrandPalette else DefaultBrandPalette
+        get() = when (_id.value) {
+            "blue_silver" -> BlueSilverBrandPalette
+            "ocean" -> OceanBrandPalette      // patch 137
+            "crimson" -> CrimsonBrandPalette  // patch 138
+            "violet" -> VioletBrandPalette    // patch 138
+            "emerald" -> EmeraldBrandPalette  // patch 138
+            else -> DefaultBrandPalette
+        }
 }
 
 // ---- brand token getters (names preserved for all existing call sites) ----

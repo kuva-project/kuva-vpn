@@ -96,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     fun setSwiftScan(b: Boolean) = viewModelScope.launch { repo.setSwiftScan(b) }
     fun setShowNotifSpeed(b: Boolean) = viewModelScope.launch { repo.setShowNotifSpeed(b) }
     fun setSwiftH3(b: Boolean) = viewModelScope.launch { repo.setSwiftH3(b) }
+    fun setSwiftH3Mode(m: String) = viewModelScope.launch { repo.setSwiftH3Mode(m) }
     fun setSwiftPsiphon(b: Boolean) = viewModelScope.launch { repo.setSwiftPsiphon(b) }
 
     /**
@@ -217,6 +218,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Shareable URI of the current core log (null when nothing logged yet). */
+    /** patch 116e: shareable URI of the URnet core log (null when empty).
+     *  FileProvider only exposes files/exports/, so urnet.log is copied
+     *  there first - same pattern as swiftLogSnapshot. */
+    fun urnetLogSnapshot(): android.net.Uri? {
+        val src = java.io.File(context.filesDir, "urnet/urnet.log")
+        if (!src.exists() || src.length() == 0L) return null
+        val exports = java.io.File(context.filesDir, "exports").apply { mkdirs() }
+        val dst = java.io.File(exports, "urnet_log_" + System.currentTimeMillis() + ".txt")
+        runCatching { src.copyTo(dst, overwrite = true) }
+        if (!dst.exists()) return null
+        return androidx.core.content.FileProvider.getUriForFile(
+            context, context.packageName + ".fileprovider", dst)
+    }
     fun coreLogSnapshot(): android.net.Uri? {
         val f = com.kuva.vpn.core.engine.CoreLogStore.snapshotFile(context) ?: return null
         return androidx.core.content.FileProvider.getUriForFile(
@@ -258,6 +272,17 @@ class SettingsViewModel @Inject constructor(
      * Tail of the Xray core log for the in-app viewer (null when empty).
      * Uses the combined snapshot (xray_error + xray_access) that sharing uses.
      */
+    /** patch 116: URnet core log (filesDir/urnet/urnet.log, ~512KB cap). */
+    suspend fun urnetLogText(maxLines: Int = 300): String? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val f = java.io.File(context.filesDir, "urnet/urnet.log")
+            if (!f.exists() || f.length() == 0L) return@withContext null
+            runCatching {
+                val lines = f.readLines()
+                if (lines.size <= maxLines) lines.joinToString("\n")
+                else lines.takeLast(maxLines).joinToString("\n")
+            }.getOrNull()
+        }
     suspend fun xrayLogText(maxLines: Int = 300): String? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val f = com.kuva.vpn.core.engine.CoreLogStore.snapshotFile(context)

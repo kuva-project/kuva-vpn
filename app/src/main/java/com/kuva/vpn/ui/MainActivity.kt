@@ -33,6 +33,11 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
+    // patch 128A: urnet log lives one app run - wipe on app open
+    // (service-side purge in 127 never fired: injection is later)
+    @javax.inject.Inject
+    lateinit var urLogWipe: com.kuva.vpn.core.engine.UrnetCoreManager
+
     // PATCH 092c: cap system font scale inside the app at 1.1x. Users with
     // large system fonts (XL/XXL on MIUI, Accessibility slider up to 2.0)
     // got overlapping/clipped Compose layouts. attachBaseContext runs before
@@ -50,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Hilt injects @Inject fields inside super.onCreate(), so it MUST run first
         super.onCreate(savedInstanceState)
+        // patch 128A: wipe previous run urnet log (injection done now)
+        if (this::urLogWipe.isInitialized) urLogWipe.clearLog(applicationContext)
 
         // apply persisted theme before rendering
         val mode = runBlocking { settings.settings.first().themeMode }

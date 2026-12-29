@@ -40,8 +40,56 @@ class UrnetCoreManager @Inject constructor() {
 
     companion object {
         private const val TAG = "UrnetCore"
+
+    /** patch 116: cap-aware append to filesDir/urnet/urnet.log (log viewer + bug report). */
+    /** patch 117: true = keep the line. Drops traffic stats, verbose
+      * resolver glog, and consecutive duplicates (glog prints every
+      * line twice: stdout + its own file). */
+    private var urLastLine: String? = null
+    private fun urLogFilter(line: String): Boolean {
+        if (line.contains("\"t\":\"stats\"")) return false
+        if (line.contains("net_http_doh_observation")) return false
+        // patch 126A: glog-format lines (sdk.go:NNN) = library debug,
+        // emitted even by the startup account check - never log them.
+        if (line.contains(".go:")) return false
+        // patch 121: glog-format lines (any sdk.go:NNN style) = library
+        // debug output, emitted even by the startup account check.
+        if (line.contains(".go:")) return false
+        // patch 130: quic-go buffer warning + raw locs JSON
+        if (line.contains("receive buffer size")) return false
+        if (line.startsWith("[ur] locs")) return false
+        if (line.contains("[family]dial")) return false
+        if (line == urLastLine) return false
+        urLastLine = line
+        return true
+    }
+
+    private fun appendUrLog(context: android.content.Context, line: String) {
+        // patch 130: filter EVERY writer here, not just the stream mirror
+        if (!urLogFilter(line)) return
+        runCatching {
+            val dir = java.io.File(context.filesDir, "urnet")
+            if (!dir.exists()) dir.mkdirs()
+            val f = java.io.File(dir, "urnet.log")
+            if (f.length() > 512L * 1024) {
+                val keep = f.readLines().takeLast(2000)
+                f.writeText(keep.joinToString("\n") + "\n")
+            }
+            val ts = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+            f.appendText(ts + " " + line + "\n")
+        }
+    }
+
         private const val DIR_NAME = "urnet"
         private const val ACCOUNT_REL = "account/jwt"
+    }
+
+    /** patch 118: wipe the urnet log (app/service teardown). */
+    fun clearLog(context: android.content.Context) {
+        runCatching {
+            java.io.File(java.io.File(context.filesDir, "urnet"), "urnet.log").delete()
+        }
+        urLastLine = null
     }
 
     @Volatile
@@ -229,6 +277,9 @@ class UrnetCoreManager @Inject constructor() {
         try {
             val p = ProcessBuilder(args).redirectErrorStream(true).start()
             BufferedReader(InputStreamReader(p.inputStream)).forEachLine { line ->
+                // patch 115: mirror every core line to logcat (bug reports) and CoreLogStore (log viewer)
+                    android.util.Log.i("KuvaUrnet", line)
+                    appendUrLog(context, line)
                 if (!line.startsWith("[ur] ")) return@forEachLine
                 val body = line.removePrefix("[ur] ")
                 when {
@@ -279,6 +330,9 @@ class UrnetCoreManager @Inject constructor() {
             )).redirectErrorStream(true).start()
             var json: String? = null
             BufferedReader(InputStreamReader(p.inputStream)).forEachLine { line ->
+                // patch 115: mirror every core line to logcat (bug reports) and CoreLogStore (log viewer)
+                    android.util.Log.i("KuvaUrnet", line)
+                    appendUrLog(context, line)
                 if (line.startsWith("[ur] locs ")) json = line.removePrefix("[ur] locs ").trim()
             }
             if (!p.waitFor(60, TimeUnit.SECONDS)) { p.destroyForcibly(); return null }
@@ -343,6 +397,10 @@ class UrnetCoreManager @Inject constructor() {
             Thread {
                 try {
                     BufferedReader(InputStreamReader(p.inputStream)).forEachLine { line ->
+                        // patch 115: mirror every core line to logcat (bug reports) and CoreLogStore (log viewer)
+                            android.util.Log.i("KuvaUrnet", line)
+                            appendUrLog(context, line)
+                appendUrLog(context, line)
                         if (!line.startsWith("[ur] ")) return@forEachLine
                         val body = line.removePrefix("[ur] ")
                         when {

@@ -271,6 +271,10 @@ class SwiftCoreManager @Inject constructor() {
         bindPort: Int,
         scanMode: String = "balanced",
         h3: Boolean = false,
+        // patch 109: "auto" (default) = h3-first with the patch-108b4 h2
+        // fallback; "h3" = force h3, fallback disabled, blacklist ignored;
+        // "h2" = never try h3. Selected via the settings menu (Swift card).
+        h3Mode: String = "auto",
         scan: Boolean = true,
         psiphon: Boolean = false,
         // patch 217: how psiphon rides the tunnel — "chain" (--psiphon:
@@ -319,7 +323,45 @@ class SwiftCoreManager @Inject constructor() {
         // Psiphon mode always rides HTTP/2: with --psiphon-reverse the core
         // dials the tunnel through psiphon on an http/2 carrier and sets
         // AETHER_MASQUE_HTTP2=1 itself, so --h3 would be ignored/misleading.
-        val h2h3 = if (h3 && !psiphon) "--h3" else "--h2"
+        // patch 108: h3-first with automatic h2 fallback. The core has no
+        // h3->h2 fallback of its own, and carriers split: Hamrah-Aval kills
+        // h2 at the data-plane but connects on h3 (user-verified
+        // 2026-12-28), Irancell only answers on h2. So MASQUE tries h3
+        // first (faster, QUIC initial is encrypted); if it does not
+        // validate within H3_PROBE_MS the core is restarted on h2 and the
+        // failure is remembered for H3_DOWN_MS so the next connects go
+        // straight to h2 instead of paying the probe again. A successful
+        // h3 connect clears the memory.
+        val h3Prefs = context.getSharedPreferences(H3_PREFS, Context.MODE_PRIVATE)
+        // patch 108b: the fallback memory is PER-NETWORK, keyed on the
+        // ConnectivityManager NetID (the same identity the service's
+        // network-change callback uses). Without it, an h2-only network
+        // (Irancell data) would poison the memory for a different network
+        // that supports h3 (WiFi, Hamrah-Aval) for the whole 12h — exactly
+        // the regression the 2026-12-28 review caught. No NetID (rare,
+        // pre-connect or restricted environments) falls back to a global
+        // key so the mechanism still works, just coarser.
+        // patch 108b3: key the memory on the ACTIVE default network (the
+        // one the system actually routes through — same source the VPN
+        // service's network-change callback effectively sees), not
+        // allNetworks.firstOrNull(): on a flapping WiFi the allNetworks
+        // order changes between attempts, the key changed with it, and the
+        // stored failure was never found again — the exact 2026-12-28
+        // field case where two fallbacks fired back-to-back on ONE network
+        // and the "no more h3 for 12h" guarantee broke. If no active
+        // network is resolvable, a stable "global" key still works.
+        val netId = runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            cm.activeNetwork?.let { "net${it.hashCode()}" }
+        }.getOrNull() ?: "global"
+        val h3Key = "$H3_DOWN_KEY:$netId"
+        val h3DownUntil = h3Prefs.getLong(h3Key, 0L)
+        val h3Blocked = h3Mode != "h3" && System.currentTimeMillis() < h3DownUntil
+        val effectiveH3 = h3 && transport == "masque" && !psiphon && !h3Blocked
+        if (h3 && transport == "masque" && !psiphon && h3Blocked) {
+            Log.i(TAG, "h3 skipped — h3 failed on network $netId recently; trying h2")
+        }
+        val h2h3 = if (effectiveH3 || (h3 && !psiphon && transport != "masque")) "--h3" else "--h2"
         // patch 357: transport selection — masque keeps the classic h2/h3
         // flags; wireguard/gool swap the tunnel protocol flag in. keepalive
         // only applies to the wireguard-carrying transports.
@@ -394,12 +436,15 @@ class SwiftCoreManager @Inject constructor() {
             // core's own default on wg, which is balanced)
             when (noizeMode) {
                 "off" -> { }
-                "auto" -> if (transport == "wireguard") { add("--noize"); add("aggressive") } else { add("--noize"); add("firewall") }
+                // patch 110c: wg auto -> gfw (heaviest) — field evidence on Hamrah-Aval
+            // showed aggressive tunnels dying ~28 s in; gfw is the next step.
+            "auto" -> if (transport == "wireguard") { add("--noize"); add("gfw") } else { add("--noize"); add("firewall") }
                 "firewall", "aggressive", "balanced", "light" -> {
                     add("--noize"); add(noizeMode)
                 }
             }
-            add("-4")
+            // patch 112b: --dual (was -4) — let the scan also try IPv6;
+            // Hamrah-Aval filters Cloudflare IPv4 (Bridge-app field notes)
             add("--quick-reconnect")
             // custom MASQUE SNI (patch 216): passed only when the user set
             // one; empty keeps the core's default (www.cloudflare.com)
@@ -445,11 +490,51 @@ class SwiftCoreManager @Inject constructor() {
                 (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
             }.getOrDefault(true).not()
             if (screenOff) {
+                pb.environment()["AETHER_IP"] = "dual"
                 pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_SECS"] = "20"
                 pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_TIMEOUT_SECS"] = "30"
             } else {
+                pb.environment()["AETHER_IP"] = "dual"
                 pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_SECS"] = "10"
                 pb.environment()["AETHER_MASQUE_H2_KEEPALIVE_TIMEOUT_SECS"] = "12"
+            }
+            // patch 106: softer wg stale verdict. The core declares a wg
+            // tunnel dead after ~10 s without valid data from the peer, but
+            // the 2026-12-27/28 field logs (two routers, two ISPs, three
+            // tunnels) show recurring 11 s data-plane stalls that the next
+            // keepalive recovers on its own — each early "dead" verdict
+            // costs a 3-50 s reconnect cycle. wg keepalive rides at 15-25 s
+            // intervals, so one missed round is normal: widen the window to
+            // 25 s (core honors AETHER_WG_STALE_SECS, wireguard.rs). Real
+            // deaths still trigger at 25 s — 15 s later than before, a
+            // deliberate price for removing the false ones. MASQUE is
+            // untouched (its own reconnect logic is the engine default).
+            if (transport == "wireguard") {
+                pb.environment()["AETHER_IP"] = "dual"
+                pb.environment()["AETHER_WG_ENDPOINT_COOLDOWN_SECS"] = "60"
+                pb.environment()["AETHER_WG_STALE_SECS"] = "25"
+            }
+            // patch 106b: MASQUE TLS ClientHello fragmentation (bypass DPI).
+            // Field evidence 2026-12-28: a Hamrah-Aval user shows MASQUE
+            // fully blocked — the prober finds NO clean gateway (2x120s
+            // scans, zero candidates pass), while wg handshakes but its
+            // data-plane dies every ~12 s. The 403-challenge / ClientHello
+            // fingerprinting on the well-known masque SNI is the likely
+            // trigger. Fragmenting the ClientHello (core 2.5.0 supports it
+            // natively, fragment.rs + cli.rs env vars) breaks the DPI
+            // fingerprint without any protocol change. Defaults 8-16 byte
+            // chunks, 2-10 ms delay — core's own, tested values.
+            if (transport == "masque") {
+                // patch 106c: MASQUE over HTTP/3 (QUIC) for everyone.
+                // Field evidence 2026-12-28: a Hamrah-Aval user CONNECTED on
+                // MASQUE with HTTP/3 enabled in the core — h2 (TCP/443) was
+                // killed at the data-plane even with a fragmented ClientHello
+                // (tls established, then connect-ip hung), while QUIC's
+                // encrypted initial passes untouched. Core default is h2;
+                // AETHER_MASQUE_HTTP2=0 (cli.rs) = --h3. Fragment stays on:
+                // harmless on h3 paths and still covers h2 fallbacks.
+                pb.environment()["AETHER_MASQUE_HTTP2"] = "0"
+                pb.environment()["AETHER_MASQUE_H2_FRAGMENT"] = "1"
             }
             if (psiphon) {
                 // The core spawns psiphon-tunnel-core as a helper process. We
@@ -482,6 +567,46 @@ class SwiftCoreManager @Inject constructor() {
             }
             val p = pb.start()
             process = p
+            // patch 108: h3 probe watchdog — if the h3 attempt does not
+            // validate within H3_PROBE_MS, restart the core on h2 and
+            // remember the failure. Runs only for plain MASQUE with h3
+            // requested and not currently blacklisted. The service's
+            // connect flow polls tunnelValidated on this manager, so the
+            // h2 restart is transparent to it: validation comes from the
+            // new process and Connected arrives a few seconds later.
+            if (effectiveH3 && h3Mode != "h3") {
+                Thread {
+                    val deadline = System.currentTimeMillis() + H3_PROBE_MS
+                    var ok = false
+                    while (System.currentTimeMillis() < deadline) {
+                        if (process !== p) return@Thread  // stopped/superseded
+                        if (tunnelValidated) { ok = true; break }
+                        runCatching { Thread.sleep(500) } ?: return@Thread
+                    }
+                    if (process !== p) return@Thread
+                    if (ok) {
+                        if (h3DownUntil != 0L) {
+                            h3Prefs.edit().putLong(h3Key, 0L).apply()
+                            Log.i(TAG, "h3 validated on $netId — fallback memory cleared")
+                        }
+                    } else {
+                        h3Prefs.edit().putLong(
+                            h3Key, System.currentTimeMillis() + H3_DOWN_MS
+                        ).apply()
+                        Log.w(TAG, "h3 probe failed — restarting core on h2")
+                        serviceLog("h3 (HTTP/3) did not validate — falling back to h2")
+                        runCatching { stop() }
+                        start(
+                            context, bindPort, scanMode,
+                            h3 = false, scan = scan, psiphon = psiphon,
+                            psiphonMode = psiphonMode, psiphonRegion = psiphonRegion,
+                            fragment = fragment, noizeMode = noizeMode, sni = sni,
+                            transport = transport, keepalive = keepalive,
+                            h3Mode = h3Mode, goolCountry = goolCountry
+                        )
+                    }
+                }.apply { isDaemon = true }.start()
+            }
             // Drain both pipes continuously: a full pipe buffer would block the core.
             val log = File(cfgDir, LOG_NAME)
             Thread {
@@ -813,6 +938,14 @@ class SwiftCoreManager @Inject constructor() {
             "psiphon through the tunnel exit: ([0-9a-fA-F:.]+), ([A-Z]{2}) via ([A-Z]{3})"
         )
         private const val TAG = "KuvaSwift"
+        // patch 108: h3-first fallback memory (see start())
+        private const val H3_PREFS = "kuva_h3_probe"
+        private const val H3_DOWN_KEY = "h3_down_until"
+        // patch 108b4: 45s was too generous — field data shows h3 validates
+        // in 1-2s whenever it works at all (both 2026-12-28 field logs), so
+        // 20s is plenty and cuts the dead-network connect penalty by 25s.
+        private const val H3_PROBE_MS = 20_000L
+        private const val H3_DOWN_MS = 12L * 60 * 60_000L
         // patch 221: Iran-time stamping for swift.log (see appendLog).
         private val IRAN_ZONE = java.time.ZoneId.of("Asia/Tehran")
         private val IRAN_LOG_TIME = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")

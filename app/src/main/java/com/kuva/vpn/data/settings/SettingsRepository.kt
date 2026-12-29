@@ -60,7 +60,9 @@ data class AppSettings(
     val urnetAccount: Boolean = false,
     // patch 377: UR exit country ("" = best available)
     val urnetCountry: String = "",
-    val swiftH3: Boolean = false,      // HTTP/3 (QUIC) transport for Swift
+    val swiftH3: Boolean = false,      // legacy bool; superseded by swiftH3Mode (patch 109)
+    // patch 109: "auto" (h3-first + auto-h2 fallback) | "h3" | "h2"
+    val swiftH3Mode: String = "auto",
     val swiftScan: Boolean = true,     // route scan before Swift connect
     // patch 095: aether --scan mode (balanced/turbo/thorough/stealth/ironclad)
     val swiftScanMode: String = "balanced",
@@ -144,6 +146,7 @@ class SettingsRepository @Inject constructor(
         val socksPort = intPreferencesKey("socks_port")
         val speedLimit = intPreferencesKey("speed_test_limit_mb")
         val swiftH3 = booleanPreferencesKey("swift_h3")
+        val swiftH3Mode = stringPreferencesKey("swift_h3_mode")
         val urnetAccount = booleanPreferencesKey("urnet_account")
         // patch 377
         val urnetCountry = stringPreferencesKey("urnet_country")
@@ -212,6 +215,7 @@ class SettingsRepository @Inject constructor(
             urnetAccount = p[Keys.urnetAccount] ?: false,
             urnetCountry = p[Keys.urnetCountry] ?: "",
             swiftH3 = p[Keys.swiftH3] ?: false,
+            swiftH3Mode = p[Keys.swiftH3Mode] ?: (if ((p[Keys.swiftH3] ?: false)) "h3" else "auto"),
             swiftScan = p[Keys.swiftScan] ?: true,
             geoSource = p[Keys.geoSource] ?: "FDeghy/Iran-v2ray-rules",
             showNotifSpeed = p[Keys.showNotifSpeed] ?: false,
@@ -260,6 +264,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setKillSwitch(b: Boolean) = context.dataStore.edit { it[Keys.killSwitch] = b }
     suspend fun setIpv6(b: Boolean) = context.dataStore.edit { it[Keys.ipv6] = b }
     suspend fun setSwiftH3(b: Boolean) = context.dataStore.edit { it[Keys.swiftH3] = b }
+    suspend fun setSwiftH3Mode(m: String) = context.dataStore.edit { it[Keys.swiftH3Mode] = m }
     // patch 413: persisted — the switch survives restarts
     suspend fun setSwiftPsiphon(b: Boolean) =
         context.dataStore.edit { it[Keys.swiftPsiphonKey] = b }
