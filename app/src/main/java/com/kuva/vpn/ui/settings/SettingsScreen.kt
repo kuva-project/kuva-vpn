@@ -137,7 +137,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val geoMessage by viewModel.geoMessage.collectAsStateWithLifecycle()
     val batteryRestricted = viewModel.batteryRestricted.value
 
-    // refresh the battery-optimization flag on every resume â€” including when
+    // refresh the battery-optimization flag on every resume — including when
     // the user comes BACK from the settings screens, so the status column
     // flips the moment the change is applied
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -180,7 +180,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 selected = s.brandTheme == "default",
                 onClick = { viewModel.setBrandTheme("default") },
             )
-            // patch 342: second palette â€” glossy sharp silver over deep blue
+            // patch 342: second palette — glossy sharp silver over deep blue
             ModeOption(
                 title = stringResource(R.string.brand_theme_blue_silver),
                 desc = stringResource(R.string.brand_theme_blue_silver_desc),
@@ -256,7 +256,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
                 listOf("cloudflare", "google", "quad9", "adguard", "custom").forEach { p ->
-                    // patch 316: EXACT Select-all button recipe (312) â€” only the
+                    // patch 316: EXACT Select-all button recipe (312) — only the
                     // width differs: wrap-content so the frame hugs its text
                     val isSel = s.dnsProvider == p
                     val goldTxt = TextStyle(brush = Brush.linearGradient(
@@ -332,14 +332,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 viewModel::setSwiftScan,
             )
             // psiphon on/off + exit country moved to the dashboard's quick
-            // card (bottom sheet) â€” settings no longer duplicates them
+            // card (bottom sheet) — settings no longer duplicates them
             // server selection (manual/lowest ping/best performance) removed
-            // by user request â€” manual profile choice is always used
+            // by user request — manual profile choice is always used
         }
 
         // ---------- Kuva Swift (patch 216) ----------
         // anti-DPI controls in their own card, per user request; defaults
-        // match the core (fragment off, noize off, SNI = core default) â€”
+        // match the core (fragment off, noize off, SNI = core default) —
         // the always-on combination stalled tunnels on Hamrah-Aval
         SectionCard(stringResource(R.string.swift_settings)) {
             SwitchRow(
@@ -347,7 +347,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 stringResource(R.string.swift_fragment_desc),
                 s.swiftFragment,
                 viewModel::setSwiftFragment,
-                // patch 357: fragment is a MASQUE ClientHello control â€”
+                // patch 357: fragment is a MASQUE ClientHello control —
                 // meaningless on wireguard/gool, so it dims there too
                 enabled = s.engineMode == "swift" && s.swiftTransport == "masque",
             )
@@ -369,12 +369,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 onClick = { showNoizeSheet = true },
             )
             // patch 224: HTTP/3 moved back above the SNI row and is now
-            // dimmed when the engine is Xray â€” it only ever affects the
+            // dimmed when the engine is Xray — it only ever affects the
             // Swift core, same treatment as fragment/noize (user request:
-            // "Ú©Ø§Ù…Ù„ ØºÛŒØ±ÙØ¹Ø§Ù„ Ù…Ø«Ù„ ÙØ±Ú¯Ù…Ù†Øª Ùˆ noize")
+            // "کامل غیرفعال مثل فرگمنت و noize")
             // patch 109: h3 is now a 3-option cycler (Auto/H3/H2). Auto = h3-first
             // with the automatic h2 fallback (patch 108b4); tap cycles.
-            // h2/h3 still only affect masque/gool hops â€” dim on wg (357f).
+            // h2/h3 still only affect masque/gool hops — dim on wg (357f).
             ValueRow(
                 title = stringResource(R.string.swift_h3),
                 value = when (s.swiftH3Mode) {
@@ -388,11 +388,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             ValueRow(
                 title = stringResource(R.string.swift_sni),
                 value = s.swiftSni.ifBlank { stringResource(R.string.swift_sni_default) },
-                // patch 357: masque handshake SNI â€” dim on wg/gool
+                // patch 357: masque handshake SNI — dim on wg/gool
                 enabled = s.engineMode == "swift" && s.swiftTransport == "masque",
                 onClick = { showSniSheet = true },
             )
-            // patch 357: wireguard persistent keepalive â€” numeric row like
+            // patch 357: wireguard persistent keepalive — numeric row like
             // socks port/MTU, only meaningful for wg/gool
             ValueRow(
                 title = stringResource(R.string.swift_keepalive),
@@ -410,10 +410,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 s.killSwitch,
                 viewModel::setKillSwitch,
             )
-            // always visible â€” the row vanishing after the setting was
+            // always visible — the row vanishing after the setting was
             // applied left the user without any confirmation (patch 237)
             // patch 239: on MIUI the stock dialog is rerouted to PowerKeeper
-            // with the package URI dropped in transit â€” it flashes and closes
+            // with the package URI dropped in transit — it flashes and closes
             // without ever naming the app. Route the tap to the MIUI screen
             // directly (which also fixes the stock flag there); on other
             // devices the stock dialog is fine.
@@ -476,7 +476,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         // ---------- about ----------
         SectionCard(stringResource(R.string.about), initiallyExpanded = false) {  // patch 304: collapsed like the rest
             // patch 283: the in-app update UI lives on the dashboard
-            // banner now (tap opens the Play Store page) â€” nothing here
+            // banner now (tap opens the Play Store page) — nothing here
             ValueRow(
                 stringResource(R.string.geo_assets),
                 stringResource(R.string.geo_check_short),
@@ -501,7 +501,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             // license line, same linear format as the Kuva Swift
             // attribution below (no clickable row needed)
             Text(
-                "Xray-core â€” open-source under MPL-2.0.",
+                "Xray-core — open-source under MPL-2.0.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -763,7 +763,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             onDismiss = { editing = null },
         )
     }
-    // patch 097: SNI manager sheet â€” Default + saved hosts + add/remove
+    // patch 097: SNI manager sheet — Default + saved hosts + add/remove
     if (showSniSheet) {
         SniManagerSheet(
             active = s.swiftSni,
@@ -807,7 +807,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         )
     }
     // patch 095: scan-mode + noize-profile pickers (radio dialogs, the same
-    // pattern as the SNI editor â€” no new screen, no desktop-style form)
+    // pattern as the SNI editor — no new screen, no desktop-style form)
     if (showScanModeSheet) {
         OptionPickerDialog(
             title = stringResource(R.string.swift_scan_mode),
@@ -1011,7 +1011,7 @@ private fun LogViewerDialog(
             }
         },
         confirmButton = {
-            // buttons wrap their own text, centered in one row â€”
+            // buttons wrap their own text, centered in one row —
             // each label is always fully visible on a single line
             Row(
                 horizontalArrangement =
@@ -1073,7 +1073,7 @@ private fun SectionCard(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val chevronRotation by animateFloatAsState(
         // expanded: point down; collapsed: point toward the text start
-        // edge â€” right in English, left in Persian
+        // edge — right in English, left in Persian
         targetValue = if (expanded) 0f else if (rtl) 90f else -90f,
         animationSpec = tween(200),
     )
@@ -1242,7 +1242,7 @@ private fun SwitchRow(
                 )
             }
         }
-        // patch 321: real sliding switch â€” green-gradient track with an
+        // patch 321: real sliding switch — green-gradient track with an
         // animated rotating gold border (same shimmer as the buttons),
         // and a gold thumb that actually slides left/right
         val thumbStart by animateDpAsState(
@@ -1295,7 +1295,7 @@ private fun ValueRow(
     value: String,
     onClick: () -> Unit,
     // patch 357: dim rows that do not apply to the active transport;
-    // ALWAYS pass this named (enabled = ...) â€” trailing lambda binds to the
+    // ALWAYS pass this named (enabled = ...) — trailing lambda binds to the
     // LAST parameter, so onClick must stay last for old call sites
     enabled: Boolean = true,
 ) {
@@ -1303,7 +1303,7 @@ private fun ValueRow(
         Modifier
             .fillMaxWidth()
             // patch 365: dim rows whose condition doesn't apply (keepalive
-            // on MASQUE, SNI on wg/gool, ...) â€” same 0.45 as SwitchRow
+            // on MASQUE, SNI on wg/gool, ...) — same 0.45 as SwitchRow
             .alpha(if (enabled) 1f else 0.45f)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 10.dp),
@@ -1332,14 +1332,14 @@ private fun ValueRow(
  * Bug-report bundle: app/device info + the last core logs, zipped into
  * cache/exports (already exposed through the FileProvider) and handed to
  * the system share sheet (Telegram, email, ...). Nothing is uploaded by
- * the app itself â€” the user picks the destination and sees what is sent.
+ * the app itself — the user picks the destination and sees what is sent.
  * Logs are trimmed to their last 400 KB so the zip stays small.
  */
 /**
  * Reads the recent system log buffer and extracts lines related to a crash
  * of this app. Native fatal signals (SIGSEGV/SIGABRT inside libaether.so /
  * libxray.so) kill the process without ever reaching the Java uncaught-
- * exception handler, so files/crash/ stays empty in those cases â€” but the
+ * exception handler, so files/crash/ stays empty in those cases — but the
  * dying process itself logs "Fatal signal ..." (libc tag) before it dies,
  * which IS visible to a later launch of the same app. We keep those lines
  * plus ~60 lines of surrounding context (Java FATAL EXCEPTION traces and
@@ -1415,10 +1415,10 @@ File(context.filesDir, "urnet/urnet.log").takeIf { it.exists() }
                 ?.let { put("xray.log", it.readText()) }
             // native-crash evidence recovered from the system log buffer
             // ("Fatal signal" lines are logged by the dying process itself
-            // and survive a restart â€” see collectNativeCrashLog doc)
+            // and survive a restart — see collectNativeCrashLog doc)
             put("logcat_crash.txt", collectNativeCrashLog(context))
             // persisted uncaught-exception logs (written by the crash handler
-            // in KuvaApplication) â€” newest first, max 3 files
+            // in KuvaApplication) — newest first, max 3 files
             File(context.filesDir, "crash").listFiles()
                 ?.sortedByDescending { it.name }
                 ?.take(3)
@@ -1440,7 +1440,7 @@ File(context.filesDir, "urnet/urnet.log").takeIf { it.exists() }
 }
 
 
-// patch 095b: option lists are string resources â€” the labels follow the
+// patch 095b: option lists are string resources — the labels follow the
 // app language (user: Persian text must not appear in the English UI)
 @Composable
 private fun swiftH3Options(): List<Triple<String, String, String>> = listOf(
@@ -1552,7 +1552,7 @@ private fun OptionPickerDialog(
     )
 }
 
-// patch 097: SNI manager bottom sheet â€” Default row, saved hosts with a
+// patch 097: SNI manager bottom sheet — Default row, saved hosts with a
 // delete action, an add row, and a transient rejection message.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1650,7 +1650,7 @@ private fun SheetRadioRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 097b: the picker dot is the app's standard radio (patch 372-a,
-        // same as the dashboard sheets since 096b) â€” selected = animated
+        // same as the dashboard sheets since 096b) — selected = animated
         // gold orbit ring (shimmerGoldBorder comet) around a green-gradient
         // core; unselected = thin gray ring
         val orbitBrush = if (selected) shimmerGoldBorder() else null
