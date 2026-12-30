@@ -230,60 +230,48 @@ object XrayConfigBuilder {
         val stream = JSONObject()
         stream.put("network", networkName(p.network))
 
+        // XRAY26FLAT: Xray-core v26.12.22 removed the legacy nested format
+        // (settings.vnext / settings.servers) - every proxy outbound is flat now.
         when (p.protocol) {
             Profile.Protocol.VLESS -> {
                 ob.put("protocol", "vless")
-                val user = JSONObject().put("id", p.uuid ?: "")
-                    .put("encryption", p.encryption ?: "none")
+                settings.put("address", p.address).put("port", p.port)
+                    .put("id", p.uuid ?: "").put("encryption", p.encryption ?: "none")
                     .put("level", 8)
-                p.flow?.let { user.put("flow", it) }
-                settings.put("vnext", JSONArray(listOf(JSONObject()
-                    .put("address", p.address).put("port", p.port)
-                    .put("users", JSONArray(listOf(user))))))
+                p.flow?.let { settings.put("flow", it) }
             }
             Profile.Protocol.VMESS -> {
                 ob.put("protocol", "vmess")
-                val user = JSONObject().put("id", p.uuid ?: "")
-                    .put("alterId", p.alterId)
-                    .put("security", p.method ?: "auto")
-                    .put("level", 8)
-                settings.put("vnext", JSONArray(listOf(JSONObject()
-                    .put("address", p.address).put("port", p.port)
-                    .put("users", JSONArray(listOf(user))))))
+                settings.put("address", p.address).put("port", p.port)
+                    .put("id", p.uuid ?: "").put("alterId", p.alterId)
+                    .put("security", p.method ?: "auto").put("level", 8)
             }
             Profile.Protocol.TROJAN -> {
                 ob.put("protocol", "trojan")
-                val user = JSONObject().put("password", p.uuid ?: "").put("level", 8)
-                settings.put("servers", JSONArray(listOf(JSONObject()
-                    .put("address", p.address).put("port", p.port)
-                    .put("users", JSONArray(listOf(user))))))
+                settings.put("address", p.address).put("port", p.port)
+                    .put("password", p.uuid ?: "").put("level", 8)
             }
             Profile.Protocol.SHADOWSOCKS -> {
                 ob.put("protocol", "shadowsocks")
-                settings.put("servers", JSONArray(listOf(JSONObject()
-                    .put("address", p.address).put("port", p.port)
+                settings.put("address", p.address).put("port", p.port)
                     .put("method", p.method ?: "aes-256-gcm")
                     .put("password", p.uuid ?: "")
                     .put("uot", true)
-                    .put("level", 8))))
+                    .put("level", 8)
             }
             Profile.Protocol.SOCKS -> {
                 ob.put("protocol", "socks")
-                val server = JSONObject().put("address", p.address).put("port", p.port)
+                settings.put("address", p.address).put("port", p.port)
                 if (!p.uuid.isNullOrEmpty()) {
-                    server.put("users", JSONArray(listOf(JSONObject()
-                        .put("user", p.uuid).put("pass", p.method ?: ""))))
+                    settings.put("user", p.uuid).put("pass", p.method ?: "")
                 }
-                settings.put("servers", JSONArray(listOf(server)))
             }
             Profile.Protocol.HTTP -> {
                 ob.put("protocol", "http")
-                val server = JSONObject().put("address", p.address).put("port", p.port)
+                settings.put("address", p.address).put("port", p.port)
                 if (!p.uuid.isNullOrEmpty()) {
-                    server.put("users", JSONArray(listOf(JSONObject()
-                        .put("user", p.uuid).put("pass", p.method ?: ""))))
+                    settings.put("user", p.uuid).put("pass", p.method ?: "")
                 }
-                settings.put("servers", JSONArray(listOf(server)))
             }
         }
         ob.put("settings", settings)

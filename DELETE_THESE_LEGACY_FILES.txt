@@ -1,0 +1,15 @@
+Legacy leftovers from the abandoned plush experiments (patches 351-353).
+No code references them after v1.3.0. Delete these 5 files from the repo:
+
+app/src/main/res/drawable-nodpi/plush_btn_idle.png
+app/src/main/res/drawable-nodpi/plush_btn_connected.png
+app/src/main/res/drawable-nodpi/plush_btn_connecting.png
+app/src/main/res/drawable-nodpi/plush_fabric_tile.jpg
+app/src/main/res/drawable-nodpi/plush_card_tex.jpg
+
+PowerShell:
+Remove-Item C:\Users\Ali\Downloads\kuva-repo\app\src\main\res\drawable-nodpi\plush_btn_idle.png,
+  C:\Users\Ali\Downloads\kuva-repo\app\src\main\res\drawable-nodpi\plush_btn_connected.png,
+  C:\Users\Ali\Downloads\kuva-repo\app\src\main\res\drawable-nodpi\plush_btn_connecting.png,
+  C:\Users\Ali\Downloads\kuva-repo\app\src\main\res\drawable-nodpi\plush_fabric_tile.jpg,
+  C:\Users\Ali\Downloads\kuva-repo\app\src\main\res\drawable-nodpi\plush_card_tex.jpg
