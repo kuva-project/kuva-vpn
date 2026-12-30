@@ -1,4 +1,4 @@
-package com.kuva.vpn.core.engine
+﻿package com.kuva.vpn.core.engine
 
 import android.content.Context
 import android.util.Log
@@ -32,7 +32,7 @@ class SwiftCoreManager @Inject constructor() {
 
     // patch 236: handle of the shared swift.log, captured in start() so the
     // service can append its own decisions ([service] lines) to the SAME
-    // file the core writes — one file tells the whole session's story.
+    // file the core writes â€” one file tells the whole session's story.
     @Volatile
     private var logFile: java.io.File? = null
 
@@ -51,7 +51,7 @@ class SwiftCoreManager @Inject constructor() {
         private set
 
     /**
-     * True once the core printed "cloudflare, warp on" — in HTTP/3 mode the
+     * True once the core printed "cloudflare, warp on" â€” in HTTP/3 mode the
      * QUIC path needs a few extra seconds after "tunnel validated" before
      * traffic actually flows; this line marks the moment it does.
      */
@@ -72,7 +72,7 @@ class SwiftCoreManager @Inject constructor() {
         private set
 
     /**
-     * True once the core printed its own scan progress lines — from then on
+     * True once the core printed its own scan progress lines â€” from then on
      * the progress bar is driven by REAL scan events (each "candidate ok" is
      * a gateway found), not by the time-based fallback ramp.
      */
@@ -87,16 +87,16 @@ class SwiftCoreManager @Inject constructor() {
      */
     private fun parseScanLine(line: String) {
         // Real-event progress map (patch 122). Every event must land at or
-        // above the current pct — the bar NEVER moves backwards, so mixed
+        // above the current pct â€” the bar NEVER moves backwards, so mixed
         // paths (cached gateway dies mid-handshake, then a full scan) stay
         // monotonic. Stage keys ride along; the UI resolves them via
-        // stringResource (fa + en) — the manager never hardcodes user text.
+        // stringResource (fa + en) â€” the manager never hardcodes user text.
         val event = when {
             line.contains("skipping scan") -> 30 to STAGE_SAVED_CONFIRMED
             line.contains("scan mode=") -> 40 to STAGE_FINDING_SERVER
             line.contains("candidate ok") -> {
                 // each real gateway found: +5 from the scan start (40) up
-                // to 68 — the tunnel stages keep honest head-room above
+                // to 68 â€” the tunnel stages keep honest head-room above
                 val p = (scanProgressPct.coerceAtLeast(40) + 5).coerceAtMost(68)
                 p to STAGE_FINDING_SERVER
             }
@@ -106,7 +106,7 @@ class SwiftCoreManager @Inject constructor() {
             line.contains("validating data-plane") -> 93 to STAGE_TESTING
             line.contains("tunnel validated") -> 97 to STAGE_TESTING
             line.contains("warp on") -> 98 to STAGE_FINAL
-            // patch 357: wireguard/gool readiness — the wg/gool paths print
+            // patch 357: wireguard/gool readiness â€” the wg/gool paths print
             // "serving socks5" instead of "warp on"
             line.contains("serving socks5") -> 98 to STAGE_FINAL
             else -> null
@@ -121,7 +121,7 @@ class SwiftCoreManager @Inject constructor() {
         }
     }
 
-    // Stage keys live in the class companion object (bottom of file) —
+    // Stage keys live in the class companion object (bottom of file) â€”
     // Kotlin allows only ONE companion object per class.
 
     /** True when the current ABI ships the core binary. */
@@ -140,7 +140,7 @@ class SwiftCoreManager @Inject constructor() {
     /**
      * Fired when the core reports the MASQUE tunnel dying while the core
      * process itself keeps running ("MASQUE tunnel ended: ... reconnecting"
-     * — h2 keepalive timeout, connection aborted, ...). The core reconnects
+     * â€” h2 keepalive timeout, connection aborted, ...). The core reconnects
      * on its own; the service uses this to stop claiming Connected while
      * no traffic flows, then waits for [tunnelRestored].
      */
@@ -164,7 +164,7 @@ class SwiftCoreManager @Inject constructor() {
 
     /**
      * Fired when tunnel ends BURST (>= GATE_BURST_LIMIT within
-     * GATE_BURST_WINDOW_MS) — the poisoned-gateway pattern (Hamrah-Aval
+     * GATE_BURST_WINDOW_MS) â€” the poisoned-gateway pattern (Hamrah-Aval
      * 2026-11: h2 handshake ok, data plane stalled 30-60 s in, core loops
      * "keepalive timeout -> retrying last known-good gateway" forever).
      * The service stops the core, wipes the gateway cache and reconnects,
@@ -178,7 +178,7 @@ class SwiftCoreManager @Inject constructor() {
      * the tunnel dies ("psiphon: tunnel failed" / "close tunnel ssh error",
      * real case 2026-11-16: sendSshKeepAlive EOF after 9 min). The MASQUE
      * tunnel and the core itself stay alive, so onExited never fires and
-     * user traffic silently falls back to the raw WARP exit — IR-geolocated
+     * user traffic silently falls back to the raw WARP exit â€” IR-geolocated
      * on Hamrah-Aval. The service cuts tun2socks immediately so not a byte
      * leaves via WARP, waits for psiphon-tunnel-core's own reconnect
      * ("psiphon is ready" again) and restores the data path, or restarts
@@ -198,7 +198,7 @@ class SwiftCoreManager @Inject constructor() {
     private var lastGateNoteAt = 0L
 
     /**
-     * patch 219: psiphon death lines (stdout AND stderr — both drain
+     * patch 219: psiphon death lines (stdout AND stderr â€” both drain
      * threads call this). Also clears psiphonReady so the service's wait
      * loop keys on the NEXT "psiphon is ready", i.e. a genuine reconnect.
      */
@@ -209,7 +209,7 @@ class SwiftCoreManager @Inject constructor() {
             psiphonReady = false
             if (!psiphonDied) {
                 psiphonDied = true
-                Log.w(TAG, "psiphon layer died — service will cut traffic and wait for its reconnect")
+                Log.w(TAG, "psiphon layer died â€” service will cut traffic and wait for its reconnect")
                 onPsiphonDied?.invoke()
             }
         }
@@ -217,7 +217,7 @@ class SwiftCoreManager @Inject constructor() {
 
     private fun noteTunnelEnded() {
         val now = System.currentTimeMillis()
-        // the same core log line can arrive on stdout AND stderr — the two
+        // the same core log line can arrive on stdout AND stderr â€” the two
         // drain threads must not double-count one event (real tunnel ends
         // are always >= 2 s apart: the core waits AETHER_MASQUE_RECONNECT_SECS)
         if (now - lastGateNoteAt < 1_000L) return
@@ -234,7 +234,7 @@ class SwiftCoreManager @Inject constructor() {
         }
     }
 
-    /** Clear the burst counter — the service calls it on every fresh connect. */
+    /** Clear the burst counter â€” the service calls it on every fresh connect. */
     fun resetGateBurst() {
         synchronized(gateEndTimes) { gateEndTimes.clear() }
     }
@@ -242,7 +242,7 @@ class SwiftCoreManager @Inject constructor() {
     /**
      * Delete the core's cached last-working-gateway files
      * (aether-*-lastconn.toml, saved next to the identity). The identity
-     * files are kept — deleting those would re-register the device and
+     * files are kept â€” deleting those would re-register the device and
      * Cloudflare rate-limits registration.
      */
     fun clearGatewayCache(context: Context) {
@@ -277,7 +277,7 @@ class SwiftCoreManager @Inject constructor() {
         h3Mode: String = "auto",
         scan: Boolean = true,
         psiphon: Boolean = false,
-        // patch 217: how psiphon rides the tunnel — "chain" (--psiphon:
+        // patch 217: how psiphon rides the tunnel â€” "chain" (--psiphon:
         // psiphon inside the tunnel, exit = psiphon, bootstrap never meets
         // the DPI) or "reverse" (--psiphon-reverse: tunnel dialled THROUGH
         // psiphon, exit = WARP)
@@ -285,7 +285,7 @@ class SwiftCoreManager @Inject constructor() {
         // preferred exit country, "" = Auto (ISO-2 like "DE"; the core
         // validates two ASCII letters and uppercases them itself)
         psiphonRegion: String = "",
-        // anti-DPI controls (patch 216) — all default OFF, matching the
+        // anti-DPI controls (patch 216) â€” all default OFF, matching the
         // core's own defaults and PattNG's out-of-the-box behaviour
         fragment: Boolean = false,
         // patch 095: "auto" = per-engine default (masque/gool -> firewall,
@@ -294,7 +294,7 @@ class SwiftCoreManager @Inject constructor() {
         noizeMode: String = "auto",
         // custom MASQUE SNI; "" = core default (www.cloudflare.com on 2.4.0)
         sni: String = "",
-        // patch 357: transport — "masque" (default), "wireguard" (direct
+        // patch 357: transport â€” "masque" (default), "wireguard" (direct
         // WARP over UDP, --wg) or "gool" (wireguard carried inside masque,
         // --gool). Flags verified against the aether CLI (cli.rs).
         transport: String = "masque",
@@ -337,16 +337,16 @@ class SwiftCoreManager @Inject constructor() {
         // ConnectivityManager NetID (the same identity the service's
         // network-change callback uses). Without it, an h2-only network
         // (Irancell data) would poison the memory for a different network
-        // that supports h3 (WiFi, Hamrah-Aval) for the whole 12h — exactly
+        // that supports h3 (WiFi, Hamrah-Aval) for the whole 12h â€” exactly
         // the regression the 2026-12-28 review caught. No NetID (rare,
         // pre-connect or restricted environments) falls back to a global
         // key so the mechanism still works, just coarser.
         // patch 108b3: key the memory on the ACTIVE default network (the
-        // one the system actually routes through — same source the VPN
+        // one the system actually routes through â€” same source the VPN
         // service's network-change callback effectively sees), not
         // allNetworks.firstOrNull(): on a flapping WiFi the allNetworks
         // order changes between attempts, the key changed with it, and the
-        // stored failure was never found again — the exact 2026-12-28
+        // stored failure was never found again â€” the exact 2026-12-28
         // field case where two fallbacks fired back-to-back on ONE network
         // and the "no more h3 for 12h" guarantee broke. If no active
         // network is resolvable, a stable "global" key still works.
@@ -357,12 +357,13 @@ class SwiftCoreManager @Inject constructor() {
         val h3Key = "$H3_DOWN_KEY:$netId"
         val h3DownUntil = h3Prefs.getLong(h3Key, 0L)
         val h3Blocked = h3Mode != "h3" && System.currentTimeMillis() < h3DownUntil
-        val effectiveH3 = h3 && transport == "masque" && !psiphon && !h3Blocked
-        if (h3 && transport == "masque" && !psiphon && h3Blocked) {
-            Log.i(TAG, "h3 skipped — h3 failed on network $netId recently; trying h2")
+        val h3Allowed = !psiphon || psiphonMode == "chain"  /*KUVA-P141: chain psiphon may ride h3*/
+val effectiveH3 = h3 && transport == "masque" && h3Allowed && !h3Blocked
+        if (h3 && transport == "masque" && h3Allowed && h3Blocked) {
+            Log.i(TAG, "h3 skipped â€” h3 failed on network $netId recently; trying h2")
         }
-        val h2h3 = if (effectiveH3 || (h3 && !psiphon && transport != "masque")) "--h3" else "--h2"
-        // patch 357: transport selection — masque keeps the classic h2/h3
+        val h2h3 = if (effectiveH3 || (h3 && h3Allowed && transport != "masque")) "--h3" else "--h2"
+        // patch 357: transport selection â€” masque keeps the classic h2/h3
         // flags; wireguard/gool swap the tunnel protocol flag in. keepalive
         // only applies to the wireguard-carrying transports.
         val chainRide = psiphon && (psiphonMode != "reverse" || transport == "wireguard")
@@ -371,7 +372,7 @@ class SwiftCoreManager @Inject constructor() {
             when (transport) {
                 "wireguard" -> add("--wg")
                 // patch 357-f: the OUTER masque hop of gool reads the same
-                // AETHER_MASQUE_HTTP2 env as plain masque (cli.rs:664-665) —
+                // AETHER_MASQUE_HTTP2 env as plain masque (cli.rs:664-665) â€”
                 // pass --h2/--h3 explicitly, otherwise the core defaults to
                 // HTTP/3 which never connects on restricted networks
                 // (the same h3 stall we fixed for masque in patch 224)
@@ -395,13 +396,13 @@ class SwiftCoreManager @Inject constructor() {
             // flag always on, Hamrah-Aval accepted the h2 control plane but
             // stalled the data plane 30-60 s in (keepalive-timeout loop).
             // The core's own default is fragment OFF.
-            // patch 357: fragment splits the TLS ClientHello — masque-only
+            // patch 357: fragment splits the TLS ClientHello â€” masque-only
             if (transport == "masque" && fragment) add("--fragment")
             // Endpoint scan and psiphon: in reverse mode the tunnel is
             // dialled through psiphon, so a scan would measure endpoints
             // from psiphon's exit and slow the start down. In chain mode
             // (patch 217) the tunnel dials directly from the network and
-            // the scan behaves exactly like plain Swift, so it is kept —
+            // the scan behaves exactly like plain Swift, so it is kept â€”
             // a fast gateway wins seconds there too.
             if (scan && !psiphon) { add("--scan"); add(scanMode) }
             if (scan && psiphon && psiphonMode == "chain") { add("--scan"); add(scanMode) }
@@ -419,7 +420,7 @@ class SwiftCoreManager @Inject constructor() {
                 // never carry tun2socks).
                 // patch 357: the core refuses --psiphon-reverse with
                 // wireguard (needs_udp_to_warp); the UI locks the toggle,
-                // but a stale stored mode must never crash the start —
+                // but a stale stored mode must never crash the start â€”
                 // coerce to chain there
                 if (chainRide) add("--psiphon") else add("--psiphon-reverse")
                 // aether's --psiphon-region maps to AETHER_PSIPHON_REGION and
@@ -432,23 +433,23 @@ class SwiftCoreManager @Inject constructor() {
             }
             // patch 095: real noize profile control. "off" sends nothing;
             // "auto" keeps what always shipped (firewall on the MASQUE
-            // carriers — green on the user's network 2026-12-19 — and the
+            // carriers â€” green on the user's network 2026-12-19 â€” and the
             // core's own default on wg, which is balanced)
             when (noizeMode) {
                 "off" -> { }
-                // patch 110c: wg auto -> gfw (heaviest) — field evidence on Hamrah-Aval
+                // patch 110c: wg auto -> gfw (heaviest) â€” field evidence on Hamrah-Aval
             // showed aggressive tunnels dying ~28 s in; gfw is the next step.
             "auto" -> if (transport == "wireguard") { add("--noize"); add("gfw") } else { add("--noize"); add("firewall") }
                 "firewall", "aggressive", "balanced", "light" -> {
                     add("--noize"); add(noizeMode)
                 }
             }
-            // patch 112b: --dual (was -4) — let the scan also try IPv6;
+            // patch 112b: --dual (was -4) â€” let the scan also try IPv6;
             // Hamrah-Aval filters Cloudflare IPv4 (Bridge-app field notes)
             add("--quick-reconnect")
             // custom MASQUE SNI (patch 216): passed only when the user set
             // one; empty keeps the core's default (www.cloudflare.com)
-            // patch 357: masque handshake SNI — meaningless on wg/gool
+            // patch 357: masque handshake SNI â€” meaningless on wg/gool
             // patch 100 (Irancell test): Aether 2.5.0 changed the default
             // MASQUE SNI to www.cloudflare.com; Irancell DPI kills those
             // sessions mid-flow (handshake green, data stalled ~40 s in).
@@ -461,7 +462,7 @@ class SwiftCoreManager @Inject constructor() {
             // patch 220: the --bind proxy ALWAYS exits via WARP. In chain
             // mode that would silently send user traffic out of the WARP
             // exit (IR-geolocated on Hamrah-Aval, 2026-11-16) while the
-            // psiphon layer only serves its OWN port (1821) — exactly like
+            // psiphon layer only serves its OWN port (1821) â€” exactly like
             // --tor: the usual proxy keeps the WARP exit and a second one
             // comes out of the nested layer (DOCS.en.md, Tor table). So in
             // chain mode the core's WARP proxy moves aside and the user's
@@ -481,10 +482,10 @@ class SwiftCoreManager @Inject constructor() {
             // patch 100 (Irancell test): tighter h2 keepalive so a stalled
             // flow is dropped and reconnected in ~12 s instead of ~20 s
             // patch 101b: battery-aware keepalive, chosen ONLY at core start
-            // (never changed mid-session — the tunnel must never bounce).
+            // (never changed mid-session â€” the tunnel must never bounce).
             // Screen ON (app visible OR backgrounded with display on, user
             // actively using the phone): tight 10/12 s. Screen OFF: loose
-            // 20/30 s — the radio wakes half as often, real background
+            // 20/30 s â€” the radio wakes half as often, real background
             // battery savings for always-on users.
             val screenOff = runCatching {
                 (context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
@@ -502,11 +503,11 @@ class SwiftCoreManager @Inject constructor() {
             // tunnel dead after ~10 s without valid data from the peer, but
             // the 2026-12-27/28 field logs (two routers, two ISPs, three
             // tunnels) show recurring 11 s data-plane stalls that the next
-            // keepalive recovers on its own — each early "dead" verdict
+            // keepalive recovers on its own â€” each early "dead" verdict
             // costs a 3-50 s reconnect cycle. wg keepalive rides at 15-25 s
             // intervals, so one missed round is normal: widen the window to
             // 25 s (core honors AETHER_WG_STALE_SECS, wireguard.rs). Real
-            // deaths still trigger at 25 s — 15 s later than before, a
+            // deaths still trigger at 25 s â€” 15 s later than before, a
             // deliberate price for removing the false ones. MASQUE is
             // untouched (its own reconnect logic is the engine default).
             if (transport == "wireguard") {
@@ -516,18 +517,18 @@ class SwiftCoreManager @Inject constructor() {
             }
             // patch 106b: MASQUE TLS ClientHello fragmentation (bypass DPI).
             // Field evidence 2026-12-28: a Hamrah-Aval user shows MASQUE
-            // fully blocked — the prober finds NO clean gateway (2x120s
+            // fully blocked â€” the prober finds NO clean gateway (2x120s
             // scans, zero candidates pass), while wg handshakes but its
             // data-plane dies every ~12 s. The 403-challenge / ClientHello
             // fingerprinting on the well-known masque SNI is the likely
             // trigger. Fragmenting the ClientHello (core 2.5.0 supports it
             // natively, fragment.rs + cli.rs env vars) breaks the DPI
             // fingerprint without any protocol change. Defaults 8-16 byte
-            // chunks, 2-10 ms delay — core's own, tested values.
+            // chunks, 2-10 ms delay â€” core's own, tested values.
             if (transport == "masque") {
                 // patch 106c: MASQUE over HTTP/3 (QUIC) for everyone.
                 // Field evidence 2026-12-28: a Hamrah-Aval user CONNECTED on
-                // MASQUE with HTTP/3 enabled in the core — h2 (TCP/443) was
+                // MASQUE with HTTP/3 enabled in the core â€” h2 (TCP/443) was
                 // killed at the data-plane even with a fragmented ClientHello
                 // (tls established, then connect-ip hung), while QUIC's
                 // encrypted initial passes untouched. Core default is h2;
@@ -541,7 +542,7 @@ class SwiftCoreManager @Inject constructor() {
                 // ship it per-ABI as libpt.so so Android's package installer
                 // extracts it next to libaether.so in nativeLibraryDir (the
                 // "pt/" folder layout the core expects on desktop is not
-                // possible on Android — only lib*.so files get extracted).
+                // possible on Android â€” only lib*.so files get extracted).
                 // AETHER_PSIPHON_BIN points the core straight at it.
                 val pt = File(bin.parentFile, PT_NAME)
                 if (!pt.exists()) {
@@ -567,7 +568,7 @@ class SwiftCoreManager @Inject constructor() {
             }
             val p = pb.start()
             process = p
-            // patch 108: h3 probe watchdog — if the h3 attempt does not
+            // patch 108: h3 probe watchdog â€” if the h3 attempt does not
             // validate within H3_PROBE_MS, restart the core on h2 and
             // remember the failure. Runs only for plain MASQUE with h3
             // requested and not currently blacklisted. The service's
@@ -587,14 +588,14 @@ class SwiftCoreManager @Inject constructor() {
                     if (ok) {
                         if (h3DownUntil != 0L) {
                             h3Prefs.edit().putLong(h3Key, 0L).apply()
-                            Log.i(TAG, "h3 validated on $netId — fallback memory cleared")
+                            Log.i(TAG, "h3 validated on $netId â€” fallback memory cleared")
                         }
                     } else {
                         h3Prefs.edit().putLong(
                             h3Key, System.currentTimeMillis() + H3_DOWN_MS
                         ).apply()
-                        Log.w(TAG, "h3 probe failed — restarting core on h2")
-                        serviceLog("h3 (HTTP/3) did not validate — falling back to h2")
+                        Log.w(TAG, "h3 probe failed â€” restarting core on h2")
+                        serviceLog("h3 (HTTP/3) did not validate â€” falling back to h2")
                         runCatching { stop() }
                         start(
                             context, bindPort, scanMode,
@@ -764,7 +765,7 @@ class SwiftCoreManager @Inject constructor() {
             if (first.startsWith("HTTP/1.1 204")) return null
             // patch 240: ANY valid HTTP answer proves the tunnel carries data.
             // On IR-exit WARP, Cloudflare's own health endpoint sometimes
-            // answers 403 Forbidden (challenge) while normal traffic flows —
+            // answers 403 Forbidden (challenge) while normal traffic flows â€”
             // the 2026-11-18 swift.log shows 13 such "failures" on a healthy
             // tunnel. Report it as "endpoint challenged" so the caller can
             // treat it as alive without losing the detail.
@@ -778,14 +779,14 @@ class SwiftCoreManager @Inject constructor() {
     }
 
     /**
-     * Boolean wrapper over tunnelProbeReason (patch 238) — true only when a
+     * Boolean wrapper over tunnelProbeReason (patch 238) â€” true only when a
      * full HTTP 204 answer came back within the timeout.
      */
     fun tunnelProbe(socksPort: Int, timeoutMs: Int): Boolean =
         tunnelProbeReason(socksPort, timeoutMs) == null
 
     /**
-     * Liveness only (patch 240): true when the tunnel carried ANY data —
+     * Liveness only (patch 240): true when the tunnel carried ANY data â€”
      * a clean 204 or any HTTP answer (e.g. a 403 challenge from the health
      * endpoint). False only for real failures: timeouts, refusals, broken
      * handshakes, no answer.
@@ -901,7 +902,7 @@ class SwiftCoreManager @Inject constructor() {
      * which made incident reports (2026-11-17 dashboard bug) impossible to
      * close from the log file alone. Prefix "[service]" separates app-layer
      * lines from core lines; same Iran-time stamp format as appendLog.
-     * Never throws — logging must not break the connection path.
+     * Never throws â€” logging must not break the connection path.
      */
     fun serviceLog(line: String) {
         runCatching {
@@ -919,13 +920,13 @@ class SwiftCoreManager @Inject constructor() {
             // log reports confusing (a 18:58 log was actually 22:28 local).
             // Prefix every line with an Iran-time stamp in brackets; the
             // core's UTC stamp stays after it for exact comparison.
-            // DateTimeFormatter is thread-safe — both drain threads call this.
+            // DateTimeFormatter is thread-safe â€” both drain threads call this.
             val stamp = IRAN_LOG_TIME.format(java.time.ZonedDateTime.now(IRAN_ZONE))
             file.appendText("[$stamp] $line\n")
             // patch 107: mirror every core line into logcat under the
             // KuvaSwift tag. Bug reports attach logcat_crash.txt, which never
             // contained the core's own output (swift.log lives in app-private
-            // storage) — the 2026-12-28 second-tester report arrived without
+            // storage) â€” the 2026-12-28 second-tester report arrived without
             // swift.log and was unusable. Logcat line limit is ~4 KB, so cap
             // the mirrored line; the full text stays in swift.log.
             Log.i(TAG, line.take(3000))
@@ -941,7 +942,7 @@ class SwiftCoreManager @Inject constructor() {
         // patch 108: h3-first fallback memory (see start())
         private const val H3_PREFS = "kuva_h3_probe"
         private const val H3_DOWN_KEY = "h3_down_until"
-        // patch 108b4: 45s was too generous — field data shows h3 validates
+        // patch 108b4: 45s was too generous â€” field data shows h3 validates
         // in 1-2s whenever it works at all (both 2026-12-28 field logs), so
         // 20s is plenty and cuts the dead-network connect penalty by 25s.
         private const val H3_PROBE_MS = 20_000L
@@ -962,7 +963,7 @@ class SwiftCoreManager @Inject constructor() {
         private const val GATE_BURST_LIMIT = 2
         private const val GATE_BURST_WINDOW_MS = 5L * 60_000L
 
-        // Swift progress stage keys (patch 122) — resolved to localized
+        // Swift progress stage keys (patch 122) â€” resolved to localized
         // strings in the UI (fa + en); the manager never hardcodes user text
         const val STAGE_PREPARE = "prepare"
         const val STAGE_IDENTITY = "identity"
@@ -975,3 +976,4 @@ class SwiftCoreManager @Inject constructor() {
         const val STAGE_FINAL = "final"
     }
 }
+
