@@ -28,4 +28,5 @@ platform-tools*.zip
 # secrets
 *.keystore
 *.jks
-keystore.properties
+keystore.properties*.aab
+Users/
