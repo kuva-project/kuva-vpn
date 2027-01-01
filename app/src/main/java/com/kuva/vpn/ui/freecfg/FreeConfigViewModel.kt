@@ -1,4 +1,4 @@
-package com.kuva.vpn.ui.freecfg
+package com.kuva.vpn.ui.freecfg // KUVA-P142
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -92,6 +92,9 @@ class FreeConfigViewModel @Inject constructor(
     /** Search-pane ping: workshop rows only, never the vault. */
     fun testSearchPings() = viewModelScope.launch { freeUseCase.testAllPings(scope = Profile.Scope.FREE, searchOnly = true) }
 
+    /** PING button — full-list ping + auto-delete of the dead (patch 142c). */
+    fun smartPingOnly() = viewModelScope.launch { freeUseCase.smartPingOnly() }
+
     /** Second tap on the ping button stops the run. */
     fun cancelPing() = freeUseCase.cancelSearch()
 
@@ -176,6 +179,16 @@ class FreeConfigViewModel @Inject constructor(
         // patch 266: empty list + stale stats make no sense together
         freeUseCase.resetProgress()
     }
+
+    /** patch 142: ONE-button smart pipeline (search -> ping -> cleanup with
+     *  zero-green source rotation). The user-selected sources start the
+     *  rotation; Stop = cancelPing (the same flag covers every phase). */
+    fun smartSearchAndPing() = viewModelScope.launch {
+        freeUseCase.smartSearchAndPing(activeSources)
+    }
+
+    /** patch 142: wipe the status bar once its auto-hide timer fires. */
+    fun resetProgress() = freeUseCase.resetProgress()
 
     fun select(id: Long) = viewModelScope.launch { repo.select(id) }
 

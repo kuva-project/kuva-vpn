@@ -224,8 +224,9 @@ class MyConfigViewModel @Inject constructor(
     fun select(id: Long) = viewModelScope.launch { repo.select(id) }
 
     /** double-tap on a row: select + connect, staying on this screen. If the
-     *  engine is Swift, quietly switch to Xray first (subscription/manual
-     *  configs only run on Xray) and stop any live tunnel before starting. */
+     *  engine is ANYTHING but Xray (Swift, URNet, …), quietly switch to Xray
+     *  first (configs only run on Xray) and stop any live tunnel before
+     *  starting — same contract as the free-configs screen (patch 142h). */
     fun connect(id: Long) = viewModelScope.launch {
         repo.select(id)
         if (settingsRepo.settings.first().engineMode != "xray") {

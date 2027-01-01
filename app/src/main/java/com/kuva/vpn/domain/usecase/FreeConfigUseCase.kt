@@ -1,4 +1,4 @@
-package com.kuva.vpn.domain.usecase
+package com.kuva.vpn.domain.usecase // KUVA-P142
 
 import com.kuva.vpn.core.diagnostics.ConfigTester
 import com.kuva.vpn.data.db.SubscriptionDao
@@ -47,6 +47,10 @@ class FreeConfigUseCase @Inject constructor(
         val errors: List<String> = emptyList(),
         val finished: Boolean = false,
         val cancelling: Boolean = false,
+        // patch 142: smart-run narration for the single status bar
+        val stage: String = "",          // search|imported|ping|retry|deleting|nextsource|exhausted|done
+        val attempt: Int = 0,            // current attempt on the active source (1..3)
+        val sourcesLeft: Int = 0,        // sources left in the rotation
     )
 
     private val _progress = MutableStateFlow(DiscoveryProgress())
@@ -141,6 +145,12 @@ class FreeConfigUseCase @Inject constructor(
             // live denominator = list size at start + found during this run
             base = 0,   // live search count = configs found THIS run only (pool excluded)
         )
+        // patch 142: a smart run passes its narration (stage/attempt/sourcesLeft)
+        // through this call — the rebuild above wipes them, restore them so the
+        // merged status bar keeps narrating the source and attempt number
+        val narr = _progress.value
+        _progress.value = _progress.value.copy(
+            stage = narr.stage, attempt = narr.attempt, sourcesLeft = narr.sourcesLeft)
         try {
             // IMPORTANT: do NOT pre-load / compare against the repo during the
             // search itself — that compare on every config caused UI lag.
@@ -242,6 +252,147 @@ class FreeConfigUseCase @Inject constructor(
                 errors = listOf(e.message ?: "discovery failed"),
             )
         }
+    }
+
+    // ---------- patch 142: one-button smart pipeline ----------
+    // retry rounds per source before rotating to the next catalog source
+    private val SMART_ATTEMPTS_PER_SOURCE = 3
+
+    /**
+     * patch 142: THE single-button pipeline.
+     * search (the user's selected source first) -> real two-stage ping on the
+     * WHOLE free list -> one retry round for previously-green rows that just
+     * died -> auto-delete the dead. Zero green after a round: delete the dead
+     * and re-search — up to 3 attempts on the same source, then the next
+     * catalog source, until a green is found, the user stops, or the catalog
+     * is exhausted. Stop cancels every phase (cancelRequested).
+     */
+    suspend fun smartSearchAndPing(enabled: List<FreeConfigSource>? = null) {
+        if (_progress.value.running) return
+        cancelRequested = false
+        // rotation = the user's selected sources first, then the rest of the
+        // catalog; each source gets up to SMART_ATTEMPTS_PER_SOURCE attempts.
+        val chosen = enabled ?: emptyList()
+        val rotation = chosen + defaultSources().filter { s ->
+            chosen.none { it.name == s.name }
+        }
+        _progress.value = DiscoveryProgress(
+            running = true, phase = "search", runOwner = "search",
+            stage = "search", attempt = 1, sourcesLeft = rotation.size,
+        )
+        var success = false
+        try {
+            outer@ for ((si, source) in rotation.withIndex()) {
+                _progress.value = _progress.value.copy(sourcesLeft = rotation.size - si)
+                for (att in 1..SMART_ATTEMPTS_PER_SOURCE) {
+                    if (cancelRequested) break@outer
+                    _progress.value = _progress.value.copy(
+                        stage = "search", attempt = att, currentSource = source.name,
+                    )
+                    // searchFreeConfigs resets the progress header itself, so
+                    // briefly lower the running flag to pass its guard
+                    _progress.value = _progress.value.copy(running = false)
+                    searchFreeConfigs(enabled = listOf(source))
+                    if (cancelRequested) break@outer
+                    _progress.value = _progress.value.copy(stage = "imported")
+                    // patch 142: let the bar show "n added" before ping starts
+                    kotlinx.coroutines.delay(800)
+                    // full-refresh ping: every FREE row, stale numbers wiped
+                    val prevGreen = repo.all(Profile.Scope.FREE)
+                        .filter { (it.pingMs ?: 0) > 0 }.map { it.id }.toSet()
+                    _progress.value = _progress.value.copy(stage = "ping")
+                    testAllPings()
+                    if (cancelRequested) break@outer
+                    var alive = repo.all(Profile.Scope.FREE).count { (it.pingMs ?: 0) >= 0 }
+                    // ONE retry round for previously-green rows that failed
+                    // this run (network-flutter guard before bulk delete)
+                    if (alive == 0 && prevGreen.isNotEmpty()) {
+                        _progress.value = _progress.value.copy(stage = "retry")
+                        val deadNow = repo.all(Profile.Scope.FREE)
+                            .filter { it.id in prevGreen && (it.pingMs ?: -1) < 0 }
+                        if (deadNow.isNotEmpty()) {
+                            val verdict = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+                            tester.testPingBatch(deadNow) { id, ms -> verdict[id] = ms }
+                            repo.markTestedBatch(verdict.toList())
+                            val stillDeadIds = verdict.filterValues { it < 0 }.keys
+                            if (stillDeadIds.isNotEmpty())
+                                settings.addDeadServers(deadNow.filter { it.id in stillDeadIds }
+                                    .map { discovery.serverIdentityOf(it) }
+                                    .filter { it.isNotEmpty() }.toSet())
+                        }
+                        alive = repo.all(Profile.Scope.FREE).count { (it.pingMs ?: 0) >= 0 }
+                    }
+                    if (alive > 0) {
+                        // patch 142c2: greens found does NOT mean done — the
+                        // dead rows of THIS list are still purged before the
+                        // run ends (same contract as the PING button)
+                        _progress.value = _progress.value.copy(stage = "deleting")
+                        deleteDeadConfigs()
+                        success = true
+                        break@outer
+                    }
+                    // zero green: purge the dead, then retry / rotate
+                    _progress.value = _progress.value.copy(stage = "deleting")
+                    deleteDeadConfigs()
+                    _progress.value = _progress.value.copy(stage = "nextsource")
+                }
+            }
+        } catch (e: Exception) {
+            _progress.value = _progress.value.copy(
+                errors = _progress.value.errors + (e.message ?: "smart run failed"))
+        }
+        _progress.value = _progress.value.copy(
+            running = false, finished = true, cancelling = false,
+            stage = when { success -> "done"; cancelRequested -> "stopped"; else -> "exhausted" },
+        )
+    }
+
+    /**
+     * patch 142c: PING button — no search, just a full health refresh of the
+     * existing list: ping everything, ONE retry round for previously-green
+     * rows that failed, tombstone + delete the dead, narrate through the bar.
+     */
+    suspend fun smartPingOnly() {
+        if (_progress.value.running) return
+        cancelRequested = false
+        _progress.value = DiscoveryProgress(
+            running = true, phase = "ping", runOwner = "search",
+            stage = "ping", attempt = 1, sourcesLeft = 0,
+        )
+        var success = false
+        try {
+            val prevGreen = repo.all(Profile.Scope.FREE)
+                .filter { (it.pingMs ?: 0) > 0 }.map { it.id }.toSet()
+            testAllPings()
+            var alive = repo.all(Profile.Scope.FREE).count { (it.pingMs ?: 0) >= 0 }
+            if (alive == 0 && prevGreen.isNotEmpty()) {
+                _progress.value = _progress.value.copy(stage = "retry")
+                val deadNow = repo.all(Profile.Scope.FREE)
+                    .filter { it.id in prevGreen && (it.pingMs ?: -1) < 0 }
+                if (deadNow.isNotEmpty()) {
+                    val verdict = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+                    tester.testPingBatch(deadNow) { id, ms -> verdict[id] = ms }
+                    repo.markTestedBatch(verdict.toList())
+                    val stillDeadIds = verdict.filterValues { it < 0 }.keys
+                    if (stillDeadIds.isNotEmpty())
+                        settings.addDeadServers(deadNow.filter { it.id in stillDeadIds }
+                            .map { discovery.serverIdentityOf(it) }
+                            .filter { it.isNotEmpty() }.toSet())
+                }
+                alive = repo.all(Profile.Scope.FREE).count { (it.pingMs ?: 0) >= 0 }
+            }
+            success = alive > 0
+            // dead are gone either way — user decision: ping = ping + cleanup
+            _progress.value = _progress.value.copy(stage = "deleting")
+            deleteDeadConfigs()
+        } catch (e: Exception) {
+            _progress.value = _progress.value.copy(
+                errors = _progress.value.errors + (e.message ?: "ping run failed"))
+        }
+        _progress.value = _progress.value.copy(
+            running = false, finished = true, cancelling = false,
+            stage = when { success -> "done"; cancelRequested -> "stopped"; else -> "deleting" },
+        )
     }
 
     // ---------- management ----------

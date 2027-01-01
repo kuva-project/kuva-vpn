@@ -28,5 +28,6 @@ platform-tools*.zip
 # secrets
 *.keystore
 *.jks
-keystore.properties*.aab
-Users/
+keystore.properties
+KUVA-*.aab
+Expand-Archive

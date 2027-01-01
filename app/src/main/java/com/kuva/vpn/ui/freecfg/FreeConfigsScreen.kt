@@ -1,6 +1,6 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 
-package com.kuva.vpn.ui.freecfg
+package com.kuva.vpn.ui.freecfg // KUVA-P142
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
@@ -143,9 +143,10 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
             }
         }
     }
-    // patch 287: Swift tunnels carry no config — never mark a row connected
+    // patch 287 + 142h: ONLY Xray is config-bound — Swift AND URNet tunnels
+    // carry no config, so no row may look connected while they run
     val connectedId = (connState as? com.kuva.vpn.domain.model.ConnectionState.Connected)?.profileId
-        ?.takeIf { engineMode != "swift" }
+        ?.takeIf { engineMode == "xray" }
     val builder = remember { com.kuva.vpn.core.config.builder.ShareLinkBuilder() }
     var shareLink by remember { mutableStateOf<String?>(null) }
     var showSources by remember { mutableStateOf(false) }
@@ -167,10 +168,22 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                 androidx.compose.ui.text.style.TextAlign.End
             else androidx.compose.ui.text.style.TextAlign.Start,
         )
+        // patch 142d: same title-to-buttons spacing as MyConfigs — a
+        // transparent subtitle line keeps the exact same line height
+        Text(
+            stringResource(R.string.my_configs_protected),
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.Transparent,
+        )
         Spacer(Modifier.height(8.dp))
 
         // ---- pane switch (neon orange labels + indicator) ----
         val neon = Color(0xFFFF6D00)
+        // patch 142: language flag for the merged tab, section headers and
+        // the status bar (the old inner isFa inside the empty-state item
+        // shadows this one harmlessly)
+        val isFa = androidx.compose.ui.platform.LocalConfiguration.current
+            .locales[0].language == "fa"
         // patch 359: swipe between the two tabs — both panes live in a
         // HorizontalPager, so dragging the screen moves them TOGETHER (glued
         // panes, exactly like flipping browser tabs). Tab taps page via
@@ -178,51 +191,17 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
         // the moment the drag crosses halfway (currentPage flips early), so
         // the progress line and workflow stage switch along with the drag.
         val dragScope = rememberCoroutineScope()
-        val pagerState = rememberPagerState(initialPage = tab, pageCount = { 2 })
+        val pagerState = rememberPagerState(initialPage = tab, pageCount = { 1 })
         LaunchedEffect(pagerState.currentPage) {
             if (viewModel.tab.value != pagerState.currentPage)
                 viewModel.setTab(pagerState.currentPage)
         }
-        TabRow(
-            selectedTabIndex = pagerState.currentPage,
-            containerColor = Color.Transparent,
-            divider = {},
-            indicator = { tabPositions ->
-                Box(
-                    Modifier
-                        .tabIndicatorOffsetDrag(tabPositions, pagerState)
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(neon),
-                )
-            },
-        ) {
-            Tab(
-                selected = tab == 0,
-                onClick = { dragScope.launch { pagerState.animateScrollToPage(0) } },
-                text = { Text(
-                    "${stringResource(R.string.tab_search)} (${searchProfiles.size})",
-                    color = if (pagerState.currentPage == 0) neon else neon.copy(alpha = 0.65f),
-                    fontSize = 15.sp,
-                ) },
-            )
-            Tab(
-                selected = tab == 1,
-                onClick = { dragScope.launch { pagerState.animateScrollToPage(1) } },
-                text = { Text(
-                    "${stringResource(R.string.tab_vault)} (${vaultProfiles.size})",
-                    color = if (pagerState.currentPage == 1) neon else neon.copy(alpha = 0.65f),
-                    fontSize = 15.sp,
-                ) },
-            )
-        }
-        Spacer(Modifier.height(8.dp))
 
         // ---- live progress line, shown ONLY while search/ping is running ----
         // patch 268: the two tabs are separate worlds — the panel belongs to
         // the tab that STARTED the run (search=0, vault=1, mine=other screen)
         val ownerTab = when (progress.runOwner) { "search" -> 0; "vault" -> 1; else -> -1 }
-        if (progress.running && tab == ownerTab) {
+        if (progress.running && progress.stage.isEmpty() && tab == ownerTab) {
             if (progress.phase == "ping") {
                 // part 1: plain remaining text; part 2: (alive green / dead red)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +244,7 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                 )
             }
             Spacer(Modifier.height(6.dp))
-        } else if (progress.finished && tab == ownerTab) {
+        } else if (progress.finished && progress.stage.isEmpty() && tab == ownerTab) {
             // patch 266/268: the final ping stats STAY on screen after the run
             // ends — but only in the tab that ran the ping
             // (until the user moves the alive configs to the vault, which wipes
@@ -315,6 +294,97 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(6.dp))
+            }
+        }
+
+        // ---- patch 142: ONE live status bar for the whole smart pipeline ----
+        // narrates search/ping/cleanup AND the zero-green rotation; the final
+        // line stays a few seconds after the run, then the bar hides itself.
+        if (progress.running || progress.finished) {
+            val line = when (progress.stage) {
+                "search" -> if (isFa)
+                    "در حال جستجو از منبع ${progress.currentSource} (تلاش ${progress.attempt} از ۳)"
+                else "Searching source ${progress.currentSource} (attempt ${progress.attempt}/3)"
+                "imported" -> if (isFa)
+                    "${progress.newImported} کانفیگ اضافه شد، ${progress.skippedDead} تکراری/مرده رد شد"
+                else "${progress.newImported} added, ${progress.skippedDead} skipped"
+                "ping" -> if (isFa)
+                    "در حال پینگ کل لیست — سالم ${progress.alive} / مرده ${progress.dead}"
+                else "Pinging the whole list — alive ${progress.alive} / dead ${progress.dead}"
+                "retry" -> if (isFa)
+                    "تلاش دوباره کانفیگ‌هایی که پیش‌تر سالم بودند…"
+                else "Retrying configs that were green before…"
+                "deleting" -> if (isFa)
+                    "هیچ کانفیگ سالمی نبود — حذف مرده‌ها…"
+                else "Nothing green — deleting dead configs…"
+                "nextsource" -> if (isFa)
+                    "رفتن به منبع بعدی… (${progress.sourcesLeft} منبع باقی مانده)"
+                else "Rotating to the next source… (${progress.sourcesLeft} left)"
+                "exhausted" -> if (isFa)
+                    "هیچ منبعی نتیجه نداد — منبع دیگری انتخاب کن"
+                else "No source produced a green config — pick another source"
+                "stopped" -> if (isFa)
+                    "متوقف شد"
+                else "Stopped"
+                "done" -> if (isFa)
+                    "پایان — سالم ${progress.alive} از ${progress.total}"
+                else "Done — ${progress.alive} alive of ${progress.total}"
+                else -> ""
+            }
+            if (line.isNotEmpty()) {
+                // patch 142g: the ALIVE count renders GREEN and the DEAD count
+                // RED inside the status bar (same convention as the old panel)
+                val base = MaterialTheme.colorScheme.onSurfaceVariant
+                when (progress.stage) {
+                    "ping" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (isFa) "در حال پینگ کل لیست — سالم " else "Pinging the whole list — alive ",
+                            style = MaterialTheme.typography.labelSmall, color = base,
+                        )
+                        Text("${progress.alive}", style = MaterialTheme.typography.labelSmall,
+                            color = com.kuva.vpn.ui.theme.StatusGreen, fontWeight = FontWeight.Bold)
+                        Text(if (isFa) " / مرده " else " / dead ",
+                            style = MaterialTheme.typography.labelSmall, color = base)
+                        Text("${progress.dead}", style = MaterialTheme.typography.labelSmall,
+                            color = com.kuva.vpn.ui.theme.StatusRed, fontWeight = FontWeight.Bold)
+                    }
+                    "done" -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (isFa) "پایان — سالم " else "Done — alive ",
+                            style = MaterialTheme.typography.labelSmall, color = base,
+                        )
+                        Text("${progress.alive}", style = MaterialTheme.typography.labelSmall,
+                            color = com.kuva.vpn.ui.theme.StatusGreen, fontWeight = FontWeight.Bold)
+                        Text(if (isFa) " از " else " of ",
+                            style = MaterialTheme.typography.labelSmall, color = base)
+                        Text("${progress.total}", style = MaterialTheme.typography.labelSmall,
+                            color = base)
+                        // patch 142i2: only the DEAD count is red here, never the total
+                        if (progress.dead > 0) {
+                            Text(if (isFa) " — مرده " else " — dead ",
+                                style = MaterialTheme.typography.labelSmall, color = base)
+                            Text("${progress.dead}", style = MaterialTheme.typography.labelSmall,
+                                color = com.kuva.vpn.ui.theme.StatusRed, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    else -> Text(
+                        text = line,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (progress.stage) {
+                            "deleting", "exhausted" -> com.kuva.vpn.ui.theme.StatusRed
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+        }
+        // patch 142: the finished report auto-hides after a few seconds
+        LaunchedEffect(progress.finished, progress.stage) {
+            if (progress.finished && (progress.stage == "done" || progress.stage == "exhausted")) {
+                delay(4000)
+                viewModel.resetProgress()
             }
         }
 
@@ -402,39 +472,66 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
             // with the protocol-pill anatomy — the spring thumb marks the
             // active stage (Search -> Ping -> Move) and ONLY that stage
             // responds to taps; no active stage = hidden thumb, taps no-op.
-            val activeStage: String? = when {
-                searching -> "search"
-                myPing -> "ping"
-                searchOn -> "search"
-                pingOn -> "ping"
-                moveOn -> "move"
-                else -> null
+            // patch 142: ONE button — opens the source picker, then runs the
+            // whole smart pipeline (search -> ping -> auto-cleanup with the
+            // zero-green rotation). While a run is live it becomes Stop.
+            // patch 142c: TWO separate buttons per user request
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                // SEARCH — opens the source picker, then imports + auto-ping + cleanup
+                Button(
+                    onClick = {
+                        if (progress.running) viewModel.cancelPing()
+                        else showSources = true
+                    },
+                    enabled = !progress.running || progress.runOwner == "search",
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(SearchBtnBodyBrush)
+                        .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50))
+                        .background(SearchBtnGlassBrush),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                ) {
+                    Text(if (progress.running && progress.runOwner == "search")
+                        (if (isFa) "توقف" else "Stop")
+                        else (if (isFa) "جستجو" else "Search"),
+                        style = TextStyle(brush = Brush.linearGradient(listOf(
+                            com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))),
+                        fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                // PING — pings the WHOLE list, then deletes the dead (tombstone too)
+                Button(
+                    onClick = {
+                        if (progress.running) viewModel.cancelPing()
+                        else viewModel.smartPingOnly()
+                    },
+                    enabled = !progress.running || progress.runOwner == "search",
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(SearchBtnBodyBrush)
+                        .border(2.dp, shimmerGoldBorder(), RoundedCornerShape(50))
+                        .background(SearchBtnGlassBrush),
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        contentColor = Color.White,
+                    ),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                ) {
+                    Text(if (progress.running && progress.runOwner == "search")
+                        (if (isFa) "توقف" else "Stop")
+                        else (if (isFa) "پینگ" else "Ping"),
+                        style = TextStyle(brush = Brush.linearGradient(listOf(
+                            com.kuva.vpn.ui.theme.GoldLight, com.kuva.vpn.ui.theme.Gold))),
+                        fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
-            val searchLbl = if (searching) stringResource(R.string.searching)
-                else stringResource(R.string.search_free)
-            val pingLbl = if (myPing) stringResource(R.string.stop_ping)
-                else stringResource(R.string.test_ping)
-            KuvaActionPill(
-                slots = listOf(
-                    Triple("search", searchLbl, searching),
-                    Triple("ping", pingLbl, myPing),
-                    Triple("move", stringResource(R.string.transfer_alive), false),
-                ),
-                activeId = activeStage,
-                onTap = { id ->
-                    when (id) {
-                        "search" -> if (searchOn) {
-                            // patch 325: after a dead-end ping run, Search
-                            // also clears the dead rows (unchanged behavior)
-                            if (anyPinged && !anyAlive) viewModel.deleteDead()
-                            showSources = true
-                        }
-                        "ping" -> if (myPing) viewModel.cancelPing()
-                            else if (pingOn) viewModel.testSearchPings()
-                        "move" -> if (moveOn) viewModel.transferToVault()
-                    }
-                },
-            )
 
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxSize()) {
@@ -443,7 +540,7 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (searchProfiles.isEmpty()) {
+                    if (searchProfiles.isEmpty() && vaultProfiles.isEmpty()) {
                         item {
                             // patch 325: 4-step workflow guide instead of the
                             // old "no configs" line; RTL in Persian, LTR in English
@@ -483,111 +580,41 @@ fun FreeConfigsScreen(viewModel: FreeConfigViewModel = hiltViewModel()) {
                     // patch 233: no keys during THIS pane's ping run — the
                     // view then keeps its position (top) instead of following
                     // a specific row while the live sort reshuffles
-                    val searchKeys: ((Profile) -> Any)? =
-                        if (myPing || searchSettle) null else { p -> p.id }
-                    items(searchProfiles, key = searchKeys) { p ->
-                        // display-only row: no buttons, no swipe (user request)
-                        SearchRow(profile = p)
-                    }
-                }
-            }
-        } else if (pg == 1) {
-            // ================= VAULT PANE =================
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                // ghost style: transparent fill, neon green border — same as search pane (green = test)
-                Button(
-                    onClick = { if (vaultPing) viewModel.cancelPing() else viewModel.testVaultPings() },
-                    // disabled while ANY other run (search / vault / mine) is alive
-                    enabled = !searching && (!progress.running || progress.runOwner == "vault"),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = com.kuva.vpn.ui.theme.StatusGreen,
-                    ),
-                    border = BorderStroke(
-                        2.dp,
-                        if (vaultPing) Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.StatusGreen, SuccessGreenDeep))
-                        else Brush.linearGradient(listOf(com.kuva.vpn.ui.theme.StatusGreen, SuccessGreen)),
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                ) {
-                    if (vaultPing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp), strokeWidth = 2.dp,
-                            color = com.kuva.vpn.ui.theme.StatusGreen,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.stop_ping), color = com.kuva.vpn.ui.theme.StatusGreen, fontWeight = FontWeight.Bold, maxLines = 1)
-                    } else {
-                        Text(stringResource(R.string.ping), color = com.kuva.vpn.ui.theme.StatusGreen, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                }
-                // ghost style: warm red neon border — red = destructive action / dead configs
-                Button(
-                    onClick = viewModel::deleteDeadVault,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = StatusRed,
-                    ),
-                    border = BorderStroke(2.dp, Brush.linearGradient(listOf(StatusRed, DangerLight))),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                ) {
-                    Text(stringResource(R.string.delete_dead), color = StatusRed, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(
-                state = vaultListState,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (vaultProfiles.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.vault_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 32.dp),
-                        )
-                    }
-                }
-                // patch 233: no keys during THIS pane's ping run (see above)
-                val vaultKeys: ((Profile) -> Any)? =
-                    if (vaultPing || vaultSettle) null else { p -> p.id }
-                items(vaultProfiles, key = vaultKeys) { p ->
-                    SwipeBothWaysRow(
-                        onDelete = { viewModel.delete(p.id) },
-                        onPing = { viewModel.pingSingle(p.id) },
-                        // 359-b: right-swipe ping OFF here — vault ping runs
-                        // from its button; MyConfigs keeps its swipe
-                        enablePing = false,
-                    ) {
-                        ConfigRow(
-                            profile = p,
-                            selected = p.id == selectedId,
-                            connected = p.id == connectedId,
-                            testing = p.id in testingSpeed,
-                            pinging = p.id in singlePinging,
-                            onClick = { viewModel.select(p.id) },
-                            onDoubleClick = {
-                                if (p.id == connectedId) viewModel.requestDisconnect()
-                                else viewModel.connect(p.id)
-                            },
+                    // patch 142c: ONE flat list like the old vault tab —
+                    // every config (vault + fresh finds) is a full-action row
+                    val allKeys: ((Profile) -> Any)? =
+                        if (vaultPing || vaultSettle || myPing || searchSettle ||
+                            (progress.running && progress.phase == "ping")) null
+                        else { p -> p.id }
+                    items(vaultProfiles + searchProfiles, key = allKeys) { p ->
+                        SwipeBothWaysRow(
                             onDelete = { viewModel.delete(p.id) },
-                            onTestSpeed = { viewModel.testSpeed(p.id) },
-                            onFavorite = { viewModel.toggleFavorite(p.id, !p.isFavorite) },
-                            onShare = { shareLink = builder.build(p) },
-                            showSource = true,   // vault: show which source each config came from
-                        )
+                            onPing = { viewModel.pingSingle(p.id) },
+                            enablePing = false,
+                        ) {
+                            ConfigRow(
+                                profile = p,
+                                selected = p.id == selectedId,
+                                connected = p.id == connectedId,
+                                testing = p.id in testingSpeed,
+                                pinging = p.id in singlePinging,
+                                onClick = { viewModel.select(p.id) },
+                                onDoubleClick = {
+                                    if (p.id == connectedId) viewModel.requestDisconnect()
+                                    else viewModel.connect(p.id)
+                                },
+                                onDelete = { viewModel.delete(p.id) },
+                                onTestSpeed = { viewModel.testSpeed(p.id) },
+                                onFavorite = { viewModel.toggleFavorite(p.id, !p.isFavorite) },
+                                onShare = { shareLink = builder.build(p) },
+                                showSource = true,
+                            )
+                        }
                     }
-                }
                 item { Spacer(Modifier.height(16.dp)) }
             }
-        }
+            } // end LazyColumn
+        } // end if (pg == 0)
         } // 359-a: end page Column
         } // patch 359: end HorizontalPager page lambda
     }
@@ -990,8 +1017,9 @@ private fun SourcesDialog(
                 } else {
                     viewModel.setSourceSelection(listOf(picked), emptyList())
                 }
-                // confirm = pick the source AND start the search right away
-                viewModel.searchFree()
+                // patch 142: confirm = pick the source AND start the whole
+                // smart pipeline (search -> ping -> cleanup) right away
+                viewModel.smartSearchAndPing()
                 onDismiss()
             }) {
                 Text(stringResource(R.string.ok))

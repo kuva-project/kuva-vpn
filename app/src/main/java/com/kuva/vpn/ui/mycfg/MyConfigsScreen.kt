@@ -92,7 +92,7 @@ fun MyConfigsScreen(
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     // patch 287: Swift tunnels carry no config — never mark a row connected
     val connectedId = (connState as? com.kuva.vpn.domain.model.ConnectionState.Connected)?.profileId
-        ?.takeIf { appSettings.engineMode != "swift" }
+        ?.takeIf { appSettings.engineMode == "xray" }
     var showAddDialog by remember { mutableStateOf(false) }
     var showSubDialog by remember { mutableStateOf(false) }
     var editSub by remember { mutableStateOf<SubscriptionEntity?>(null) }
